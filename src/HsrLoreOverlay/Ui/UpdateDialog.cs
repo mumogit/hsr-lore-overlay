@@ -5,8 +5,8 @@ namespace HsrLoreOverlay.Ui;
 
 /// <summary>
 /// アプリの新しい版を入れるかを聞くダイアログ。
-/// 「更新して再起動」で、取得・確かめ・差し替えを使い捨てのスレッドで行い（進み具合を出す。取り消せる）、
-/// 終わったら新しい版を --after-update で起動して DialogResult.OK で閉じる（呼んだ側がアプリを終える）。
+/// 「更新して再起動」で、取得・確かめ・差し替え・新しい版の起動（--after-update）を使い捨てのスレッドで行い（進み具合を出す。差し替えの前まで取り消せる）、
+/// 終わったら DialogResult.OK で閉じる（呼んだ側がアプリを終える）。
 /// 失敗したら、元のまま使えることと理由を出し、Releases のページを開けるようにする。
 /// </summary>
 internal sealed class UpdateDialog : ThemedDialog
@@ -160,12 +160,15 @@ internal sealed class UpdateDialog : ThemedDialog
         _cancel = new CancellationTokenSource();
         var cancel = _cancel.Token;
         long shownMb = -1;
+        // 起動したときのオプション（--db-update-url など）は引き継ぐ
+        var arguments = AppUpdater.RestartArguments(Environment.GetCommandLineArgs().Skip(1));
         _worker = new Thread(() =>
         {
             Exception? error = null;
             try
             {
-                AppUpdater.Prepare(_source, _manifest, _appDir, _updateDir, (done, total) =>
+                // 差し替えと新しい版の起動まで、このスレッドで続けて行う（差し替えのあとに動くコードを短くするため）
+                AppUpdater.Update(_source, _manifest, _appDir, _updateDir, arguments, (done, total) =>
                 {
                     // 0.5 MB ごとに画面を更新する
                     var mb = done / (512 * 1024);
@@ -209,29 +212,34 @@ internal sealed class UpdateDialog : ThemedDialog
         Relayout();
     }
 
+    /// <summary>
+    /// 取得のスレッドが終わったとき。成功していれば、差し替えて新しい版を起動してある（前の版の終わりを待ってから常駐を始める）。
+    /// 差し替えのあとにも呼ばれるので、まだ使っていないアセンブリを使わない。何が失敗しても、閉じられる状態にする。
+    /// </summary>
     private void OnWorkerDone(Exception? error)
     {
-        _worker = null;
+        _worker = null; // 最初に（このあとで何が失敗しても、閉じたり取り消したりできるように）
+        try
+        {
+            Finish(error);
+        }
+        catch (Exception ex)
+        {
+            ErrorLog.Write("アプリの更新の後始末に失敗しました", ex);
+            // 新しい版を起動したあとなら閉じて終わる（呼んだ側がアプリを終える）。そうでなければ、閉じて今の版のまま使う
+            DialogResult = error is null ? DialogResult.OK : DialogResult.Cancel;
+        }
+    }
+
+    // 別のメソッドにする: JIT のときの失敗（型を読めないなど）でも、上の try で受けられるように
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private void Finish(Exception? error)
+    {
         if (error is null)
         {
-            // 新しい版を起動する（前の版の終わりを待ってから常駐を始める）。入れ替えまで済んだら、閉じようとしていても起動する。起動できなければ元に戻す
-            try
-            {
-                var exe = Path.Combine(_appDir, AppUpdater.ExeName);
-                // 起動したときのオプション（--db-update-url など）は引き継ぐ
-                var start = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = _appDir };
-                foreach (var arg in Environment.GetCommandLineArgs().Skip(1).Where(a => a != Program.AfterUpdateOption)) start.ArgumentList.Add(arg);
-                start.ArgumentList.Add(Program.AfterUpdateOption);
-                Process.Start(start)?.Dispose();
-                ErrorLog.Write($"アプリを {_manifest.Version} に更新し、起動し直します。");
-                DialogResult = DialogResult.OK;
-                return;
-            }
-            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
-            {
-                AppUpdater.RollBack(_appDir);
-                error = new IOException($"新しい版を起動できませんでした（{ex.Message}）。今の版のまま使えます。", ex);
-            }
+            ErrorLog.Write($"アプリを {_manifest.Version} に更新し、起動し直します。");
+            DialogResult = DialogResult.OK;
+            return;
         }
         if (error is OperationCanceledException || _closeWhenStopped)
         {
@@ -257,6 +265,15 @@ internal sealed class UpdateDialog : ThemedDialog
         ActiveControl = _secondary;
         if (IsHandleCreated) Relayout();
     }
+
+    /// <summary>確認用の道具: 「更新して再起動」を押したときと同じに始める。</summary>
+    internal void StartForCheck() => Start();
+
+    /// <summary>確認用の道具: 取得のスレッドが動いているか。</summary>
+    internal bool IsWorkingForCheck => _worker is not null;
+
+    /// <summary>確認用の道具: 状態の文。</summary>
+    internal string StatusForCheck => _status.Text;
 
     /// <summary>確認用の道具: 取得中の画面にする（実際には取得しない）。</summary>
     internal void ShowWorkingForShot(long done, long total)

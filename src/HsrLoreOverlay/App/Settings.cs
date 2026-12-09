@@ -182,4 +182,15 @@ internal static class ErrorLog
             // ログが書けなくても動作は続ける
         }
     }
+
+    /// <summary>
+    /// 画面に出す失敗の要約。ふだんは Message。Message が空の例外（アセンブリを読めなかったときなど）は、型の名前と、読めなかったファイルの名前。
+    /// </summary>
+    public static string Summary(Exception? ex) => ex switch
+    {
+        null => "",
+        _ when !string.IsNullOrWhiteSpace(ex.Message) => ex.Message,
+        FileNotFoundException { FileName: { Length: > 0 } file } => $"{ex.GetType().Name}: {file}",
+        _ => ex.GetType().Name,
+    };
 }

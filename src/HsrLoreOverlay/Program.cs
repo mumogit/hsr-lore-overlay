@@ -229,7 +229,7 @@ internal static class Program
     private static void ReportFatal(Exception? ex)
     {
         ErrorLog.Write("予期しないエラー", ex);
-        var message = $"{ex?.Message}\n\n詳細: {ErrorLog.FilePath}";
+        var message = $"{ErrorLog.Summary(ex)}\n\n詳細: {ErrorLog.FilePath}";
         try
         {
             // 自前のダイアログは、画面の処理をするスレッド（STA）でだけ出す。それ以外や、出せなかったときは標準のものにする

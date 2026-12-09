@@ -28,8 +28,15 @@ internal sealed record AppUpdateCheck(AppUpdateStatus Status, string Message, Ap
 /// アプリ本体の更新。
 /// 起動時に1回だけ配信元の app-manifest-v1.json を見て、今の版より新しければ知らせる（Check）。
 /// 開拓者が「更新して再起動」を押したら、zip を取得して確かめ（Download）、決まった3つのファイルを取り出し（Extract）、
-/// 動いている exe を .old に名前を変えて差し替える（Install）。新しい exe を --after-update で起動し、今のものは終わる。
+/// 動いている exe を .old に名前を変えて差し替え（Install）、新しい exe を --after-update で起動する（InstallAndStart）。今のものは終わる。
 /// 新しい exe は起動したときに .old と取得に使ったフォルダーを消す（CleanUp）。
+/// <para>
+/// 配布の exe は1ファイルにまとめてあり、まだ使っていないアセンブリは、使うときに exe のファイルから読む（exe の中の位置で）。
+/// 差し替えたあとは exe の場所に新しい版があるので、それまで使っていないアセンブリを読むと失敗する（FileNotFoundException）。
+/// そのため、差し替えのあとに動くコードは短くし、使うものは差し替えの前に読み込んでおく。差し替えのあとに何かが失敗したら、
+/// まず元に戻す（元の exe が同じ場所に戻れば、まだ読もうとしていないアセンブリは、また読めるようになる。
+/// 一度読み損ねたアセンブリは、ランタイムが失敗を覚えているので、そのプロセスでは読めないまま）。
+/// </para>
 /// </summary>
 internal static class AppUpdater
 {
@@ -200,19 +207,62 @@ internal static class AppUpdater
     // ---------------------------------------------------------------- 入れる
 
     /// <summary>
-    /// 新しい版を取得して確かめ、取り出して、appDir の exe を差し替える（呼んだスレッドで。UIのスレッドでは呼ばない）。
+    /// 新しい版を取得して確かめ、取り出し、appDir の exe を差し替えて、新しい版を起動する（呼んだスレッドで。UIのスレッドでは呼ばない）。
     /// 失敗したら、差し替えたものを元に戻して、理由を書いた例外を投げる（取り消したときは OperationCanceledException）。
-    /// 成功したら、新しい exe を起動するのは呼んだ側（起動に失敗したら RollBack で戻す）。
+    /// 戻ったら、新しい版は起動している（今のものは終わるだけ）。取り消せるのは差し替えの前まで。
     /// </summary>
+    /// <param name="arguments">新しい版に渡す起動オプション（RestartArguments で作る）。</param>
     /// <param name="progress">取得した大きさと全体の大きさ（バイト）。取得のスレッドから呼ぶ。</param>
-    public static void Prepare(string source, AppManifest manifest, string appDir, string updateDir, Action<long, long>? progress, CancellationToken cancel)
+    public static void Update(string source, AppManifest manifest, string appDir, string updateDir, IReadOnlyList<string> arguments,
+                              Action<long, long>? progress, CancellationToken cancel)
+    {
+        var extracted = Prepare(source, manifest, appDir, updateDir, progress, cancel);
+        cancel.ThrowIfCancellationRequested();
+        InstallAndStart(extracted, appDir, arguments);
+    }
+
+    /// <summary>
+    /// 新しい版を取得して確かめ、取り出す（appDir には手を付けない）。取り出したフォルダーを返す。
+    /// </summary>
+    public static string Prepare(string source, AppManifest manifest, string appDir, string updateDir, Action<long, long>? progress, CancellationToken cancel)
     {
         EnsureWritable(appDir);
         var zip = Download(source, manifest, updateDir, progress, cancel);
         cancel.ThrowIfCancellationRequested();
-        var extracted = Extract(zip, updateDir, manifest.Version);
-        cancel.ThrowIfCancellationRequested();
-        Install(extracted, appDir);
+        return Extract(zip, updateDir, manifest.Version);
+    }
+
+    /// <summary>
+    /// 新しい版に渡す起動オプション。起動したときのオプション（--db-update-url など）を引き継ぎ、--after-update を付ける。
+    /// </summary>
+    /// <param name="current">今の起動オプション（exe の名前は含めない）。</param>
+    public static List<string> RestartArguments(IEnumerable<string> current) =>
+        [.. current.Where(a => a != Program.AfterUpdateOption), Program.AfterUpdateOption];
+
+    /// <summary>確認用の道具: 新しい版を実際には起動せず、代わりにこれを呼ぶ（起動の失敗も試す）。</summary>
+    internal static Func<ProcessStartInfo, Process?>? StartOverride { get; set; }
+
+    /// <summary>
+    /// 取り出したファイルで appDir のものを差し替え、新しい版を起動する。起動に失敗したら（思わぬ失敗も）、元に戻して IOException を投げる。
+    /// 差し替えのあとに初めて使うアセンブリを作らないよう、起動に使うもの（ProcessStartInfo、Process）は差し替えの前に作っておく。
+    /// </summary>
+    public static void InstallAndStart(string newDir, string appDir, IReadOnlyList<string> arguments)
+    {
+        // ここで System.Diagnostics.Process を読み込む（差し替えの前に）
+        var start = new ProcessStartInfo(Path.Combine(appDir, ExeName)) { UseShellExecute = false, WorkingDirectory = appDir };
+        foreach (var arg in arguments) start.ArgumentList.Add(arg);
+        var launch = StartOverride ?? Process.Start;
+
+        Install(newDir, appDir);
+        try
+        {
+            launch(start)?.Dispose();
+        }
+        catch (Exception ex)
+        {
+            RollBack(appDir); // 最初に戻す（このあとのログや画面が、まだ使っていないものを読めるように）
+            throw new IOException($"新しい版を起動できませんでした（{ErrorLog.Summary(ex)}）。今の版のまま使えます。", ex);
+        }
     }
 
     /// <summary>exe の置き場所に書き込めるか（書き込めなければ、取得の前に止める）。</summary>
@@ -384,7 +434,7 @@ internal static class AppUpdater
     }
 
     /// <summary>失敗の理由を短く（画面とログに出す）。</summary>
-    public static string Reason(Exception ex) => ex is OperationCanceledException ? "時間切れか、取り消しました。" : ex.Message;
+    public static string Reason(Exception ex) => ex is OperationCanceledException ? "時間切れか、取り消しました。" : ErrorLog.Summary(ex);
 
     public static bool IsExpected(Exception ex) =>
         ex is IOException or InvalidDataException or UnauthorizedAccessException or TimeoutException or JsonException or ArgumentException or OperationCanceledException;

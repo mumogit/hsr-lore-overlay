@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    アプリの更新を、配布と同じ1ファイルの exe で、差し替えから起動し直しまで通す確認用の道具。
+    tools/check/AppSwapHarness を2回発行し（前の版と、中の位置がずれた新しい版）、一時フォルダーで動かして結果を確かめる。
+    ユーザーの設定・ログ（%LOCALAPPDATA%\HsrLoreOverlay）には触れない。アプリ本体の exe は起動しない。
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+</Project>

@@ -106,6 +106,12 @@ jobs:
       - name: AppUpdateCheck（APP-CI-02）
         run: dotnet run --project tools/check/AppUpdateCheck
 
+      # 配布と同じ1ファイルの exe で、差し替えから起動し直しまで（APP-UPD-09）。ダイアログは画面の外に見えないように開く。
+      # 1ファイルの exe を2回発行するので、ランタイムのパッケージ（win-x64 と WindowsDesktop。合わせて約 76 MB）を nuget.org から取る
+      - name: AppSwapCheck（APP-CI-02）
+        timeout-minutes: 15
+        run: dotnet run --project tools/check/AppSwapCheck
+
       # DialogShot は Yu Gothic UI（アプリの画面のフォント）で描く前提で位置を確かめる。
       # ランナーにそのフォントがないと、文字の幅が変わって位置の確かめが当てにならないので、注意を出して飛ばす
       - name: 画面のフォントがあるか

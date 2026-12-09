@@ -48,6 +48,8 @@
     <InternalsVisibleTo Include="DbUpdateCheck" />
     <!-- 確認用の道具（アプリの更新の確認と差し替えを、一時フォルダーと HTTP サーバーで試す） -->
     <InternalsVisibleTo Include="AppUpdateCheck" />
+    <!-- 確認用の道具（アプリの更新を、配布と同じ1ファイルの exe で差し替えから起動し直しまで通す。tools/check/AppSwapCheck が発行する） -->
+    <InternalsVisibleTo Include="AppSwapHarness" />
     <!-- 確認用の道具（Windows の起動時に開始する設定、設定とデータを消す、増えた用語の数え方） -->
     <InternalsVisibleTo Include="SettingsCheck" />
   </ItemGroup>
