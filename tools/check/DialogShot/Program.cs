@@ -26,6 +26,7 @@ var progress = Math.Min(10, db.Stages.Count - 1);
 using var hotkeys = new HotkeyWindow(); // 登録はしない（設定画面の部品として渡すだけ）
 var hotkey = new Hotkey(Hotkey.ModAlt, Keys.D, "Alt+D");
 var failures = 0; // 位置の確かめで見つかった問題の数（1つでもあれば終了コード 1）
+const System.Reflection.BindingFlags Flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance; // 確かめるために private を呼ぶ
 
 Shoot("progress.png", new ProgressDialog(db, progress));
 Shoot("settings.png", new SettingsDialog(new Settings(), db, progress, hotkeys, hotkey));
@@ -115,6 +116,34 @@ ShootOverlay("overlay-index-term.png", new Settings { HelpShown = true }, o =>
     typeof(TermPanel).GetMethod("OpenIndexItem", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
         .Invoke(o.Panel, [list.SelectedIndex]);
 });
+// 一つ前の用語に戻る（「＜ 〇〇に戻る」）。関連の用語から移ったとき、戻る先の名前が長いとき（「…」で切る）、用語を見ていて索引を開いたとき。
+// そのあと、履歴の動き（関連 → 戻る、索引 → 用語 → 関連 → 戻る2回、× で消える、Alt+←、20件まで など）を順に確かめる
+List<DbTerm> RelatedOf(DbTerm term) =>
+    term.Related.Select(db.Find).OfType<DbTerm>().Where(r => r.Id != term.Id && r.FirstAppears <= progress).ToList();
+var backFrom = db.Terms.FirstOrDefault(t => t.FirstAppears <= progress && t.Stages.Count(s => s.From <= progress) >= 2 && RelatedOf(t).Count > 0)
+               ?? db.Terms.FirstOrDefault(t => t.FirstAppears <= progress && t.Stages.Count > 0 && RelatedOf(t).Count > 0);
+if (backFrom is null)
+{
+    Console.WriteLine("panel-back*.png・overlay-index-back.png: 関連の用語のある用語がDBにないので飛ばします");
+}
+else
+{
+    var backTo = RelatedOf(backFrom)[0];
+    ShootPanel("panel-back.png", progress, backFrom, after: p => ClickLink(p, backTo.Name));
+    ShootPanel("panel-back-long.png", progress, backFrom with { Name = string.Concat(Enumerable.Repeat(backFrom.Name, 80 / backFrom.Name.Length + 1)) }, after: p =>
+    {
+        ClickLink(p, backTo.Name);
+        var text = BackText(p) ?? "";
+        Expect("戻る: 長い名前は「…」で切り、「に戻る」は残す", text.EndsWith("…に戻る"), text);    });
+    ShootOverlay("overlay-index-back.png", new Settings { HelpShown = true }, o =>
+    {
+        o.OpenTerm(backFrom);
+        o.Panel.OpenIndex();
+        Application.DoEvents();
+        CheckIndexBar(o, "overlay-index-back.png");
+    });
+    ShootOverlay(null, new Settings { HelpShown = true }, o => CheckBackFlow(o, backFrom, backTo));
+}
 // 進行度より先の段階を開いたとき（「ネタバレを表示する」→「進行度を…まで進めますか？」）と、「進める」を押したあと
 var advanceTerm = db.Terms.FirstOrDefault(t => t.Stages.Count >= 2 && t.Stages[1].From > t.Stages[0].From);
 if (advanceTerm is null)
@@ -127,6 +156,19 @@ else
     ShootPanel("panel-advance.png", advanceProgress, advanceTerm, navigate: +1, reveal: true);
     ShootPanel("panel-advance-done.png", advanceProgress, advanceTerm, navigate: +1, reveal: true, after: p => ClickButton(p, "進める"));
     ShootPanel("panel-advance-once.png", advanceProgress, advanceTerm, navigate: +1, reveal: true, after: p => ClickButton(p, "今回だけ見る"));
+    // ネタバレを解いた先の段階を見ていて別の用語に移り、戻ったとき（見ていた段階に戻り、解いたまま。進めるかは聞かない）
+    var elsewhere = db.Terms.First(t => t.Id != advanceTerm.Id);
+    ShootPanel("panel-back-spoiler.png", advanceProgress, advanceTerm, navigate: +1, reveal: true, after: p =>
+    {
+        var stage = StageText(p);
+        Expect("戻る: 先の段階でネタバレを解くと、進めるかを聞く", HasButton(p, "進める"), stage ?? "（段階の表示なし）");
+        p.ShowTerm(elsewhere);
+        Application.DoEvents();
+        ClickLink(p, BackText(p) ?? "（戻るのリンクなし）");
+        Expect("戻る: 見ていた段階に戻る", StageText(p) == stage, $"{StageText(p)}（前は {stage}）");
+        Expect("戻る: ネタバレは解いたまま", !HasButton(p, "ネタバレを表示する"), "ネタバレの確認が出ていない");
+        Expect("戻る: 進めるかは聞かない", !HasButton(p, "進める"), "「進める」が出ていない");
+    });
 }
 // 不具合の報告の Issue の雛形
 Console.WriteLine($"不具合の報告の URL（{BugReport.Url(db).Length} 字）: {BugReport.Url(db)}\n  エンコードを戻したもの: {Uri.UnescapeDataString(BugReport.Url(db))}");
@@ -522,6 +564,168 @@ void PrintUrlLengths(DbTerm term)
     var report = examples[4];
     Console.WriteLine($"気になる点の報告: 題 {report.Title}、申請の種類 {report.GoogleRequestType}、送れるか: {RequestForms.ReportReady}");
     Console.WriteLine("GitHub に切り替えたときの Issue の本文（報告の例）:\n" + report.GitHubBody());
+}
+
+// 履歴の動きを、オーバーレイの上で順に確かめる。a は関連の用語に b を持つ用語（どちらも進行度まで）
+void CheckBackFlow(OverlayForm o, DbTerm a, DbTerm b)
+{
+    var p = o.Panel;
+    string? shown = null;
+    p.TermShown += id => shown = id;
+    var backToA = $"＜ {a.Name}に戻る";
+    const string BackToIndex = "＜ 用語の索引に戻る";
+
+    // 関連 → 戻る（見ていた段階に戻る）
+    o.OpenTerm(a);
+    Application.DoEvents();
+    Expect("戻る: 初めに開いた用語には、戻るのリンクがない", BackText(p) is null && !p.CanGoBack, BackText(p) ?? "なし");
+    if (a.Stages.Count(s => s.From <= progress) >= 2) p.Navigate(-1); // 開いたときと違う段階にしておく
+    var stageA = StageText(p);
+    ClickLink(p, b.Name);
+    Expect("戻る: 関連の用語に移ると「＜ Aに戻る」", shown == b.Id && BackText(p) == backToA, $"{shown}・{BackText(p)}");
+    ClickLink(p, BackText(p) ?? "");
+    Expect("戻る: 戻ると前の用語の、見ていた段階", shown == a.Id && StageText(p) == stageA, $"{shown}・{StageText(p)}（前は {stageA}）");
+    Expect("戻る: 戻る操作は履歴に積まない", BackText(p) is null && !p.CanGoBack, BackText(p) ?? "なし");
+
+    // 同じ用語を開き直しても積まない
+    o.OpenTerm(a);
+    Application.DoEvents();
+    Expect("戻る: 同じ用語を開き直しても積まない", !p.CanGoBack, BackText(p) ?? "なし");
+
+    // ← は段階の切り替えのまま、Alt+← で戻る
+    ClickLink(p, b.Name);
+    PressKey(o, Keys.Left);
+    Expect("戻る: ← では戻らない", shown == b.Id && p.CanGoBack, shown ?? "なし");
+    PressKey(o, Keys.Alt | Keys.Left);
+    Expect("戻る: Alt+← で戻る", shown == a.Id && !p.CanGoBack, shown ?? "なし");
+
+    // 用語を見ていて索引を開く → 索引から用語 → 関連 → 戻る2回（索引の並べ方と選んでいた用語を保つ）→ もう1回戻る
+    p.OpenIndex();
+    Application.DoEvents();
+    Expect("戻る: 用語を見ていて索引を開くと、見出しの上に「＜ Aに戻る」", IndexShown(p) && BackText(p) == backToA, BackText(p) ?? "なし");
+    ClickButton(p, "種類ごと");
+    OpenIndexRow(p, a);
+    Expect("戻る: 索引から開くと「＜ 用語の索引に戻る」", shown == a.Id && BackText(p) == BackToIndex, $"{shown}・{BackText(p)}");
+    ClickLink(p, b.Name);
+    Expect("戻る: 索引 → A → 関連の B で「＜ Aに戻る」", shown == b.Id && BackText(p) == backToA, $"{shown}・{BackText(p)}");
+    ClickLink(p, BackText(p) ?? "");
+    Expect("戻る: 1回戻ると A で「＜ 用語の索引に戻る」", shown == a.Id && BackText(p) == BackToIndex, $"{shown}・{BackText(p)}");
+    ClickLink(p, BackText(p) ?? "");
+    var byCategory = Descendants(p).OfType<ThemedButton>().FirstOrDefault(x => x.Text == "種類ごと")?.Checked == true;
+    Expect("戻る: 2回戻ると索引（種類ごと・A を選んだまま）", IndexShown(p) && shown is null && byCategory && SelectedIndexTerm(p) == a.Id,
+           $"索引 {IndexShown(p)}・種類ごと {byCategory}・選んでいる {SelectedIndexTerm(p)}");
+    Expect("戻る: 索引の見出しの上は「＜ Aに戻る」", BackText(p) == backToA, BackText(p) ?? "なし");
+    ClickLink(p, BackText(p) ?? "");
+    Expect("戻る: 索引から戻ると、索引を開く前の用語", shown == a.Id && !p.CanGoBack, shown ?? "なし");
+
+    // × で検索窓だけに戻すと消える
+    ClickLink(p, b.Name);
+    ClickClose(p);
+    Expect("戻る: × で履歴が消える", shown is null && !p.CanGoBack, shown ?? "なし");
+    o.OpenTerm(b);
+    Application.DoEvents();
+    Expect("戻る: × のあとに開いた用語には、戻るのリンクがない", BackText(p) is null, BackText(p) ?? "なし");
+    ClickClose(p);
+
+    // 索引 → 画面のハイライトで用語を開く（索引は閉じる）→ 戻ると索引
+    p.OpenIndex();
+    Application.DoEvents();
+    Expect("戻る: 何も開いていないときに開いた索引には、戻るのリンクがない", IndexShown(p) && BackText(p) is null, BackText(p) ?? "なし");
+    o.OpenTerm(a); // ハイライトのクリックと同じ入口
+    Application.DoEvents();
+    Expect("戻る: 索引からハイライトで開くと「＜ 用語の索引に戻る」", shown == a.Id && BackText(p) == BackToIndex, BackText(p) ?? "なし");
+    PressKey(o, Keys.Alt | Keys.Left);
+    Expect("戻る: Alt+← で索引に戻る", IndexShown(p) && shown is null && !p.CanGoBack, $"索引 {IndexShown(p)}");
+    ClickClose(p);
+
+    // 検索から開く・追加の申請で「もうあります」となって開く
+    o.OpenTerm(a);
+    p.Search(b.Name);
+    Application.DoEvents();
+    var results = (ListBox)typeof(TermPanel).GetField("_results", Flags)!.GetValue(p)!;
+    var row = results.Items.Cast<object>().ToList().FindIndex(r => TermOfRow(r)?.Id == b.Id);
+    if (row >= 0) typeof(TermPanel).GetMethod("OpenResult", Flags)!.Invoke(p, [row]);
+    Application.DoEvents();
+    Expect("戻る: 検索から開くと「＜ Aに戻る」", shown == b.Id && BackText(p) == backToA, $"{shown}・{BackText(p)}");
+    typeof(TermPanel).GetMethod("RequestAdd", Flags)!.Invoke(p, [a.Name]);
+    Application.DoEvents();
+    Expect("戻る: 追加の申請で「もうあります」となって開くと「＜ Bに戻る」", shown == a.Id && BackText(p) == $"＜ {b.Name}に戻る", $"{shown}・{BackText(p)}");
+    ClickClose(p);
+
+    // 20件まで（古いものから捨てる）
+    var many = db.Terms.Take(25).ToList();
+    foreach (var term in many) o.OpenTerm(term);
+    Application.DoEvents();
+    var backs = 0;
+    while (p.CanGoBack && backs < 100)
+    {
+        p.GoBack();
+        backs++;
+    }
+    Application.DoEvents();
+    var expectedBacks = Math.Min(20, many.Count - 1);
+    Expect("戻る: 履歴は20件まで", backs == expectedBacks && shown == many[many.Count - 1 - expectedBacks].Id, $"{many.Count} 件開いて {backs} 回戻れた");
+    ClickClose(p);
+}
+
+void Expect(string label, bool ok, string detail)
+{
+    if (!ok) failures++;
+    Console.WriteLine($"{(ok ? "OK" : "NG")} {label}（{detail}）");
+}
+
+// 見えている「＜ 〇〇に戻る」の文（なければ null）
+static string? BackText(Control parent) =>
+    Descendants(parent).OfType<LinkLabel>().FirstOrDefault(l => l.Visible && l.Text.StartsWith("＜ "))?.Text;
+
+// 見えている「段階 N / M」の文（なければ null）
+static string? StageText(Control parent) =>
+    Descendants(parent).OfType<Label>().FirstOrDefault(l => l.Visible && l.Text.StartsWith("段階 "))?.Text;
+
+static bool HasButton(Control parent, string text) =>
+    Descendants(parent).OfType<ThemedButton>().Any(b => b.Visible && b.Text == text);
+
+static bool IndexShown(Control parent) =>
+    Descendants(parent).OfType<Label>().Any(l => l.Visible && l.Text.StartsWith("用語の索引（"));
+
+// 索引の一覧の行（private な record）の用語
+static DbTerm? TermOfRow(object? row) => row?.GetType().GetProperty("Term")?.GetValue(row) as DbTerm;
+
+static string? SelectedIndexTerm(Control parent) =>
+    TermOfRow(Descendants(parent).OfType<ListBox>().FirstOrDefault(l => l.Visible)?.SelectedItem)?.Id;
+
+// 索引の一覧から、その用語の行を開く（一覧のクリックと同じ処理）
+static void OpenIndexRow(TermPanel panel, DbTerm term)
+{
+    var list = Descendants(panel).OfType<ListBox>().First(l => l.Visible);
+    var row = list.Items.Cast<object>().ToList().FindIndex(r => TermOfRow(r)?.Id == term.Id);
+    list.SelectedIndex = row;
+    typeof(TermPanel).GetMethod("OpenIndexItem", Flags)!.Invoke(panel, [row]);
+    Application.DoEvents();
+}
+
+// 見えているリンクを押す（押したあとの切り替えは BeginInvoke なので、処理を回す）
+static void ClickLink(Control parent, string text)
+{
+    var link = Descendants(parent).OfType<LinkLabel>().FirstOrDefault(l => l.Visible && l.Text == text)
+               ?? throw new InvalidOperationException($"リンク「{text}」が見えていません");
+    typeof(LinkLabel).GetMethod("OnLinkClicked", Flags)!.Invoke(link, [new LinkLabelLinkClickedEventArgs(link.Links[0])]);
+    Application.DoEvents();
+}
+
+// 解説パネルの × を押す
+static void ClickClose(TermPanel panel)
+{
+    var close = Descendants(panel).OfType<Label>().First(l => l.Text == "");
+    typeof(Control).GetMethod("OnClick", Flags)!.Invoke(close, [EventArgs.Empty]);
+    Application.DoEvents();
+}
+
+// オーバーレイにキーを押したことにする（ProcessCmdKey に渡す）
+static void PressKey(OverlayForm overlay, Keys keys)
+{
+    typeof(OverlayForm).GetMethod("ProcessCmdKey", Flags)!.Invoke(overlay, [new Message(), keys]);
+    Application.DoEvents();
 }
 
 // 画面の中の、その文字のボタンを押す

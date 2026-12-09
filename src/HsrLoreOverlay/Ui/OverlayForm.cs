@@ -645,6 +645,11 @@ internal sealed class OverlayForm : Form, IMessageFilter
             case Keys.Control | Keys.NumPad0:
                 SetUiScale(1.0);
                 return true;
+            // 一つ前の用語か索引に戻る（ブラウザと同じキー。← → は段階の切り替えのまま）。
+            // 戻ると索引の一覧を捨てることがあるので、フォーカスのある一覧のキーの処理が終わってから戻る
+            case Keys.Alt | Keys.Left when _panel.CanGoBack:
+                BeginInvoke(_panel.GoBack);
+                return true;
             case Keys.Left when _panel.Expanded && !_panel.SearchFocused:
                 _panel.Navigate(-1);
                 return true;
