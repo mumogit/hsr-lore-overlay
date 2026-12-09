@@ -1,0 +1,61 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!--
+      Windows.Media.Ocr などの WinRT の API は Ocr/WinRtOcr.cs で直接呼ぶので、Windows SDK の版を付けない
+      （付けると C#/WinRT の投影 Microsoft.Windows.SDK.NET.dll が配布用の exe に入り、23.7 MB 大きくなる）
+    -->
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- WinRT の関数表を直接呼ぶ（Ocr/WinRtOcr.cs）、OCR の前処理で画素を直接書く -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>HsrLoreOverlay</RootNamespace>
+    <!-- exe のファイル名・設定の置き場所のフォルダー名は HsrLoreOverlay のまま（変えると今の設定が読めなくなる） -->
+    <AssemblyName>HsrLoreOverlay</AssemblyName>
+    <!--
+      exe のファイルの情報。画面に出す名前（App/AppInfo.cs）と合わせる。
+      ファイルの説明はタスクマネージャーにも出るので、非公式であることを添える
+    -->
+    <Product>HSR Lore Overlay</Product>
+    <!--
+      アプリの版。exe のファイルの情報（ファイル・製品のバージョン）と、用語の申請の「アプリと DB の版」（App/AppInfo.cs）に出る。
+      tools/publish.ps1 は、ここから配布用の zip の名前（HsrLoreOverlay-<版>.zip）を作る
+    -->
+    <Version>1.0.0</Version>
+    <!-- 製品のバージョン（エクスプローラーのプロパティに出る）に、コミットのハッシュ（1.0.0+…）を付けない -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <AssemblyTitle>HSR Lore Overlay（非公式）</AssemblyTitle>
+    <Description>崩壊:スターレイル（PC版）向けの、非公式・ファンメイドの用語解説オーバーレイ</Description>
+    <Company>mumo</Company>
+    <Copyright>Copyright (c) 2026 mumo</Copyright>
+    <!-- 画面キャプチャと座標計算を物理ピクセルで行う -->
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationVisualStyles>true</ApplicationVisualStyles>
+    <!-- 軽さ優先: 待機中に余分なGCスレッドを持たない -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <SatelliteResourceLanguages>ja</SatelliteResourceLanguages>
+    <!-- 画面はすべてコードで組み立て、フォームデザイナーは使わないので、デザイナー向けの保存設定の警告は出さない -->
+    <NoWarn>$(NoWarn);WFO1000</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 確認用の道具（画面の外にダイアログを描いて画像にする）から internal な型を使う -->
+    <InternalsVisibleTo Include="DialogShot" />
+    <!-- 確認用の道具（用語DBの自動更新を、ローカルのフォルダーと HTTP サーバーで試す） -->
+    <InternalsVisibleTo Include="DbUpdateCheck" />
+    <!-- 確認用の道具（アプリの更新の確認と差し替えを、一時フォルダーと HTTP サーバーで試す） -->
+    <InternalsVisibleTo Include="AppUpdateCheck" />
+    <!-- 確認用の道具（Windows の起動時に開始する設定、設定とデータを消す、増えた用語の数え方） -->
+    <InternalsVisibleTo Include="SettingsCheck" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 同梱の用語DB（hsr-lore-overlay-db の DbBuilder が出力した dist/ja.json のコピー）。exe 1つで配れるよう、exe に埋め込む -->
+    <None Remove="Data\ja.json" />
+    <EmbeddedResource Include="Data\ja.json" LogicalName="HsrLoreOverlay.Data.ja.json" />
+  </ItemGroup>
+
+</Project>

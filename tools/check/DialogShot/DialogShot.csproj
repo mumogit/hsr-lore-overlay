@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    設定まわりの画面（ダイアログ・通知・メニュー・解説パネル）を、画面の外に開いて PNG に書き出す確認用の道具。
+    ユーザーの画面には何も出さない。アプリの internal な型を直接使う（アプリ側の InternalsVisibleTo）。
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <NoWarn>$(NoWarn);WFO1000</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\HsrLoreOverlay\HsrLoreOverlay.csproj" />
+  </ItemGroup>
+
+</Project>

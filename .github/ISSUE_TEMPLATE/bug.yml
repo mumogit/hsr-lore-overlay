@@ -1,0 +1,47 @@
+# 不具合の報告。アプリの ≡ →「不具合を報告…」から、題と版の情報を入れた形で開く。
+# id はアプリが URL の query（?template=bug.yml&<id>=…）で中身を入れるのに使う（src/HsrLoreOverlay/App/BugReport.cs）。id を変えるときは両方を直す。
+name: 不具合の報告
+description: アプリがうまく動かないときの報告です（質問や感想は Discussions へ）
+title: "不具合: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **ゲームの画面のスクリーンショットは添付しないでください**（UID とプレイヤー名が写ります）。画面のようすは、文で書いてください。
+        この報告は公開されます（Issue は誰でも読めます）。名前や連絡先は書かないでください。
+  - type: textarea
+    id: what
+    attributes:
+      label: 起きたこと
+      description: どうなったか（エラーの文が出たときは、その文も）
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 手順
+      description: その前に何をしたか
+      value: |
+        1.
+        2.
+        3.
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期待した動き
+  - type: input
+    id: app_version
+    attributes:
+      label: アプリの版
+      description: アプリから開いたときは入っています（設定画面のいちばん下にも出ます）
+  - type: input
+    id: db_version
+    attributes:
+      label: 用語DBの版
+      description: アプリから開いたときは入っています（同梱・自動更新で取得・ファイルを指定の別も）
+  - type: input
+    id: windows
+    attributes:
+      label: Windows の版
+      description: アプリから開いたときは入っています

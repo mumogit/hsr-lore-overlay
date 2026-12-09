@@ -1,0 +1,9 @@
+# Issue を立てるときの案内。不具合は bug.yml、質問や感想は Discussions、用語の追加や直しは用語DBの申請へ。
+blank_issues_enabled: false
+contact_links:
+  - name: 質問・感想（Discussions）
+    url: https://github.com/mumogit/hsr-lore-overlay/discussions
+    about: 使い方の質問や感想、こうなるとうれしいという話はこちらへ
+  - name: 用語の追加や解説の直し（用語DBの申請）
+    url: https://github.com/mumogit/hsr-lore-overlay-db/issues/new/choose
+    about: 用語や解説のことは、用語DBのリポジトリで申請します。アプリの検索窓や解説パネルの「申請」からも送れます

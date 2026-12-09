@@ -1,0 +1,15 @@
+# .NET build output
+bin/
+obj/
+*.user
+.vs/
+
+# OCR の方式を比べる検証の道具の出力
+ocr-out/
+
+# ゲームのスクリーンショットは公式の著作物で、UIDなどの個人情報も映るため、公開リポジトリには含めない
+screenshots/
+ScreenShot/
+
+# 配布用の exe（tools/publish.ps1 の出力）
+release/

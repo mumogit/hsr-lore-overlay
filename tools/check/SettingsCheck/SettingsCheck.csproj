@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    設定まわり（Windows の起動時に開始する設定、設定とデータを消す、増えた用語の数え方）を試す確認用の道具。
+    ユーザーの画面にも、ユーザーの設定・取得済みのDB・ログにも触れない。Run にはアプリとは別の名前で書いて、終わったら消す。
+    アプリの internal な型を直接使う（アプリ側の InternalsVisibleTo）。
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWindowsForms>true</UseWindowsForms>
+    <NoWarn>$(NoWarn);WFO1000</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\HsrLoreOverlay\HsrLoreOverlay.csproj" />
+  </ItemGroup>
+
+</Project>
