@@ -1,0 +1,255 @@
+# アプリのリリース（docs/test-plan.md の APP-CI-05〜07 と「リリースの手順」）。
+# 版のタグ（v1.2.3。試験版は v1.2.3-rc1）を push すると、確かめてから配布用の zip と app-manifest-v1.json を作り、
+# 下書き（draft）のリリースに付ける。公開はしない（下書きを見て、人が公開のボタンを押す）。
+# タグの形・csproj の Version・main に入っているか・同じタグのリリースがないか・同梱の用語DB・ビルドと確認用の道具の
+# どれかが合わなければ、そこで止めて、何が違うかをログに出す。
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+# リリースは1つずつ作る（後から始まった実行は、前の実行が終わるまで待つ）
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  verify:
+    name: タグと版を確かめる
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      prerelease: ${{ steps.tag.outputs.prerelease }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # main に入っているかを見るため、履歴をすべて取る
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # タグの名前は、形を確かめてから使う（版として zip の名前やリリースの題に入るため）
+      - name: タグの形
+        id: tag
+        run: |
+          if [[ ! "$TAG" =~ ^v((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))(-rc([1-9][0-9]*))?$ ]]; then
+            echo "::error title=タグの形::タグ「$TAG」は版の形ではありません。正式版は v1.2.3、試験版は v1.2.3-rc1 の形にしてください"
+            exit 1
+          fi
+          version="${TAG#v}"
+          prerelease=false
+          if [[ -n "${BASH_REMATCH[5]}" ]]; then prerelease=true; fi
+          echo "版: $version（試験版: $prerelease）"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+
+      - name: タグの版と csproj の Version が同じか
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          csproj=src/HsrLoreOverlay/HsrLoreOverlay.csproj
+          mapfile -t found < <(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$csproj" | tr -d '\r')
+          if [[ ${#found[@]} -ne 1 ]]; then
+            echo "::error title=csproj の Version::$csproj に Version が ${#found[@]} 個あります（1つにしてください）"
+            exit 1
+          fi
+          if [[ "${found[0]}" != "$VERSION" ]]; then
+            echo "::error title=csproj の Version::タグの版は $VERSION、csproj の Version は ${found[0]} です。版を上げる PR を main に入れてから、そのコミットにタグを付けてください"
+            exit 1
+          fi
+          echo "csproj の Version: ${found[0]}（タグと同じ）"
+
+      - name: タグのコミットが main に入っているか
+        run: |
+          commit=$(git rev-parse "$GITHUB_SHA^{commit}")
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor "$commit" origin/main; then
+            echo "::error title=main に入っていない::タグのコミット $commit が main に入っていません。main に入ったコミットにタグを付けてください"
+            exit 1
+          fi
+          echo "タグのコミット $commit は main に入っています"
+
+      # ここで見えるのは公開したリリースだけ（下書きは、作る直前に書き込みの権限で見る）
+      - name: 同じタグのリリースがまだないか
+        run: |
+          tags=$(gh api "repos/$GH_REPO/releases?per_page=100" --paginate --jq '.[].tag_name')
+          if grep -Fxq -- "$TAG" <<< "$tags"; then
+            echo "::error title=リリースがある::$TAG のリリースはもうあります。版を上げて、新しいタグを付けてください"
+            exit 1
+          fi
+          echo "$TAG のリリースはまだありません"
+
+  checks:
+    name: ビルドと確かめ
+    needs: verify
+    uses: ./.github/workflows/build.yml
+    permissions:
+      contents: read
+    with:
+      # 正式版は、同梱の用語DBが最新のリリースと違えば止める。試験版は注意にとどめる
+      db-must-match: ${{ needs.verify.outputs.prerelease != 'true' }}
+
+  draft:
+    name: 配布物と下書きのリリース
+    needs: [verify, checks]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    # 下書きのリリースを作り、ファイルを付けるため
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.verify.outputs.version }}
+      PRERELEASE: ${{ needs.verify.outputs.prerelease }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+
+      # 手元と同じく Windows PowerShell 5.1 で動かす（manifest の JSON の形が同じになる）。
+      # ランナーではランタイムのパッケージを nuget.org から取る。
+      # ログの日本語が化けないように出力を UTF-8 にする（できなくても配布物には関わらないので、続ける）
+      - name: 配布物を作る（tools/publish.ps1）
+        shell: powershell
+        run: |
+          try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
+          & .\tools\publish.ps1
+
+      # APP-DST-01・02 と、manifest が zip と合うか。開拓者が受け取る形（zip から取り出した exe）で見る
+      - name: zip と manifest を確かめる（APP-CI-06）
+        run: |
+          $release = Join-Path $env:GITHUB_WORKSPACE 'release'
+          $zipName = "HsrLoreOverlay-$env:VERSION.zip"
+          $zipPath = Join-Path $release $zipName
+          $problems = [Collections.Generic.List[string]]::new()
+          if (-not (Test-Path $zipPath)) { Write-Output "::error title=zip::$zipName がありません"; exit 1 }
+
+          # zip の直下に3つだけ（フォルダーを挟まない）
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
+          try { $entries = @($zip.Entries | ForEach-Object FullName) } finally { $zip.Dispose() }
+          $expected = 'HsrLoreOverlay.exe', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt'
+          if ((@($entries | Sort-Object) -join '|') -ne (@($expected | Sort-Object) -join '|')) {
+            $problems.Add("zip の中身が違います: $($entries -join '、')（直下に $($expected -join '、') の3つだけ）")
+          } else {
+            Write-Output "zip の中身: $($entries -join '、')"
+          }
+
+          # exe の版（製品のバージョンはタグの版そのまま、ファイルのバージョンは数字の部分 + .0）
+          $extracted = Join-Path $env:RUNNER_TEMP 'zip-contents'
+          Expand-Archive -Path $zipPath -DestinationPath $extracted -Force
+          $info = (Get-Item (Join-Path $extracted 'HsrLoreOverlay.exe')).VersionInfo
+          $numeric = ($env:VERSION -split '-')[0]
+          if ($info.ProductVersion -ne $env:VERSION) { $problems.Add("exe の製品のバージョンが $($info.ProductVersion) です（$env:VERSION のはず）") }
+          if ($info.FileVersion -ne "$numeric.0") { $problems.Add("exe のファイルのバージョンが $($info.FileVersion) です（$numeric.0 のはず）") }
+          Write-Output "exe の版: 製品 $($info.ProductVersion)、ファイル $($info.FileVersion)"
+
+          # manifest の版・zip の名前・大きさ・SHA-256
+          $manifest = Get-Content (Join-Path $release 'app-manifest-v1.json') -Raw -Encoding utf8 | ConvertFrom-Json
+          $file = $manifest.files.'win-x64'
+          $size = (Get-Item $zipPath).Length
+          $sha256 = (Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($manifest.version -ne $env:VERSION) { $problems.Add("manifest の version が $($manifest.version) です（$env:VERSION のはず）") }
+          if ($file.name -ne $zipName -or $file.size -ne $size -or $file.sha256 -ne $sha256) {
+            $problems.Add("manifest が zip と合いません（manifest: $($file.name) $($file.size) バイト $($file.sha256)、zip: $zipName $size バイト $sha256）")
+          }
+
+          foreach ($p in $problems) { Write-Output "::error title=配布物::$p" }
+          if ($problems.Count -gt 0) { exit 1 }
+          Write-Output "$zipName（$size バイト、SHA-256 $sha256）と manifest が合っています"
+
+      # 1.0.0 のリリースノートと同じ形。「変わったこと」はメンテナが書く
+      - name: リリースノートの雛形を作る
+        run: |
+          $zipName = "HsrLoreOverlay-$env:VERSION.zip"
+          $zipPath = Join-Path $env:GITHUB_WORKSPACE "release\$zipName"
+          $bytes = (Get-Item $zipPath).Length
+          $sizeText = if ($bytes -ge 1MB) { "$([math]::Round($bytes / 1MB, 1)) MB" } else { "$([math]::Round($bytes / 1KB, 1)) KB" }
+          $sha256 = (Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+
+          $db = Get-Content 'src/HsrLoreOverlay/Data/ja.json' -Raw -Encoding utf8 | ConvertFrom-Json
+          $first = $db.stages[0]
+          $last = $db.stages[-1]
+          $dbLine = "同梱の用語DB: ``db-$($db.db_version)``（$($db.stages.Count) 段階・$($db.terms.Count) 用語。" +
+                    "$($first.chapter)から$($last.chapter) $($last.arc)の Ver.$($last.version) まで）"
+
+          $intro = '崩壊：スターレイル（PC版）の、**非公式・ファンメイド**の用語解説オーバーレイです。HoYoverse / COGNOSPHERE とは関係ありません。'
+          $update = '前の版を使っているときは、アプリを起動したときに、更新するかを聞きます（設定の「アプリの新しい版を確かめる」がオンのとき）。'
+          if ($env:PRERELEASE -eq 'true') {
+            $intro += "`n`n**試験版です。** アプリの更新の確認には出ません。試すときは、この zip を別のフォルダーに展開してください。"
+            $update = ''
+          }
+
+          $notes = @"
+          $intro
+
+          ## 変わったこと
+
+          <!-- 前の版から変わったことを、開拓者から見た言葉で書く（公開する前に、このコメントを消す） -->
+
+          ## 中身
+
+          ``$zipName``（$sizeText）
+
+          - ``HsrLoreOverlay.exe``（単体で動きます。.NET のインストールは要りません）
+          - ``LICENSE.txt``
+          - ``THIRD-PARTY-NOTICES.txt``
+
+          SHA-256: ``$sha256``
+
+          $dbLine
+
+          ``app-manifest-v1.json`` は、アプリが更新を確かめるためのファイルです。ダウンロードは要りません。
+
+          ## 入れ方
+
+          zip を展開して ``HsrLoreOverlay.exe`` を起動すると、通知領域に常駐します。初めて起動するときに「Windows によって PC が保護されました」と出たら、「詳細情報」→「実行」を押してください（電子署名がないための表示です）。$update
+
+          動作環境・使い方・消し方は [README](https://github.com/$($env:GH_REPO)#readme) を見てください。
+          "@
+          # 試験版で空けた行などの、続いた空行を1つにする
+          $notes = (($notes -replace "`r`n", "`n") -replace "`n{3,}", "`n`n").Trim() + "`n"
+          $path = Join-Path $env:RUNNER_TEMP 'release-notes.md'
+          [IO.File]::WriteAllText($path, $notes, [Text.UTF8Encoding]::new($false))
+          Write-Output $notes
+
+      - name: 下書きのリリースを作る（APP-CI-07。公開はしない）
+        run: |
+          # 下書きは書き込みの権限でだけ見えるので、作る直前にもう一度、同じタグのリリース（下書きを含む）がないかを見る
+          $tags = gh api "repos/$env:GH_REPO/releases?per_page=100" --paginate --jq '.[].tag_name'
+          if ($LASTEXITCODE -ne 0) { Write-Output "::error title=リリースの一覧::リリースの一覧を取れませんでした"; exit 1 }
+          if (@($tags) -contains $env:TAG) {
+            Write-Output "::error title=リリースがある::$env:TAG のリリース（下書きを含む）はもうあります。古い下書きを消すか、版を上げてください"
+            exit 1
+          }
+
+          $release = Join-Path $env:GITHUB_WORKSPACE 'release'
+          $files = (Join-Path $release "HsrLoreOverlay-$env:VERSION.zip"), (Join-Path $release 'app-manifest-v1.json')
+          $options = @('--draft', '--verify-tag', '--title', $env:VERSION, '--notes-file', (Join-Path $env:RUNNER_TEMP 'release-notes.md'))
+          if ($env:PRERELEASE -eq 'true') { $options += '--prerelease' }
+          $url = gh release create $env:TAG @files @options
+          if ($LASTEXITCODE -ne 0) { Write-Output "::error title=下書きのリリース::下書きのリリースを作れませんでした"; exit 1 }
+          Write-Output "下書きのリリース: $url"
+          "下書きのリリースを作りました（まだ公開していません）: $url" >> $env:GITHUB_STEP_SUMMARY
+          "「変わったこと」を書き、zip と SHA-256 を確かめてから、公開してください。" >> $env:GITHUB_STEP_SUMMARY
