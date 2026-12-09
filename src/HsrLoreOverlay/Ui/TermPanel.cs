@@ -26,8 +26,18 @@ internal sealed class TermPanel : UserControl
     /// <summary>索引の用語の行。Detail は名前の右に小さく出す（章ごとなら種類、種類ごとなら章）。</summary>
     private sealed record IndexItem(DbTerm Term, string Detail);
 
+    /// <summary>「戻る」で戻る先。一つ前に見ていた用語か、用語の索引。</summary>
+    private abstract record BackEntry;
+    /// <summary>用語と、そのとき見ていた段階（用語の Stages の番号）。</summary>
+    private sealed record TermBack(DbTerm Term, int StageIndex) : BackEntry;
+    /// <summary>用語の索引と、そのときの並べ方・選んでいた用語・一覧のいちばん上の行（戻ったときに同じ所を出す）。</summary>
+    private sealed record IndexBack(bool ByCategory, string? SelectedId, int TopIndex) : BackEntry;
+
     /// <summary>追加を申請できる名前の長さの上限（文字数）。長い文は用語ではないとみなし、申請の行を出さない。</summary>
     private const int MaxRequestNameLength = 40;
+
+    /// <summary>戻る先の履歴に残す数（超えたら古いものから捨てる）。</summary>
+    private const int MaxHistory = 20;
 
     private readonly TermDb _db;
     private int _progress;
@@ -64,7 +74,16 @@ internal sealed class TermPanel : UserControl
     private ListBox? _indexList;
     private ThemedButton? _byChapter, _byCategory;
     private Label? _indexTitle;
+    /// <summary>索引の見出しの上の「＜ 〇〇に戻る」（用語を見ていたときに索引を開いたときだけ出す）。</summary>
+    private Panel? _indexBackRow;
+    private LinkLabel? _indexBack;
     private bool _indexByCategory;
+
+    /// <summary>
+    /// 戻る先の履歴（古い順。最後が一つ前）。用語か索引から別の用語へ移るときに積み、戻ると1つ取り出す。
+    /// オーバーレイを開いているあいだだけ持ち（パネルごと捨てられる）、× で検索窓だけに戻したときに消す。
+    /// </summary>
+    private readonly List<BackEntry> _history = [];
 
     private DbTerm? _term;
     private int _stageIndex;
@@ -110,8 +129,8 @@ internal sealed class TermPanel : UserControl
         : ShowingRecent ? Math.Min(full, CollapsedHeight + _results.Items.Count * _results.ItemHeight + Si(8))
         : CollapsedHeight;
 
-    /// <summary>索引を開いている（索引から開いた用語を見ていて、索引に戻れるあいだも true）。</summary>
-    public bool IndexOpen => _indexPanel is not null;
+    /// <summary>一つ前の用語か索引に戻れる（「＜ 〇〇に戻る」と Alt+←）。</summary>
+    public bool CanGoBack => _history.Count > 0;
 
     /// <param name="recentIds">最近解説を開いた用語の id（新しい順）。検索窓が空のときに出す。</param>
     public TermPanel(TermDb db, int progress, bool includeFuture, IReadOnlyList<string>? recentIds = null)
@@ -322,12 +341,13 @@ internal sealed class TermPanel : UserControl
         Invalidate();
     }
 
-    /// <summary>用語・検索・索引を閉じて、検索窓だけに戻す。</summary>
+    /// <summary>用語・検索・索引を閉じて、検索窓だけに戻す（戻る先の履歴も消す）。</summary>
     private void CloseTerm()
     {
         _term = null;
         _notice = null;
         _showRecent = false;
+        _history.Clear();
         CloseIndex();
         _search.Clear();
         Rebuild();
@@ -404,31 +424,102 @@ internal sealed class TermPanel : UserControl
 
     // ---------------------------------------------------------------- 用語の表示
 
-    /// <summary>用語を開く（ハイライト・検索・最近見た用語から。索引は閉じる）。</summary>
-    public void ShowTerm(DbTerm term)
+    /// <summary>
+    /// 用語を開く（ハイライト・検索・最近見た用語・索引・関連の用語・追加の申請で「もうあります」のとき）。
+    /// 見ていた用語か索引は戻る先の履歴に積み、「＜ 〇〇に戻る」で戻れるようにする。同じ用語を開き直したときは積まない。
+    /// </summary>
+    public void ShowTerm(DbTerm term) => ShowTerm(term, notice: null);
+
+    private void ShowTerm(DbTerm term, string? notice)
     {
-        CloseIndex();
-        ShowTerm(term, notice: null);
+        if (_term?.Id != term.Id) PushHistory();
+        CloseIndex(); // 索引は履歴に積んだので捨てる（戻るときに作り直す）
+        // 進行度までに読める最新の段階から開く。まだ読める段階がなければ最初の段階（ネタバレ警告つき）
+        var stageIndex = 0;
+        for (var i = 0; i < term.Stages.Count; i++)
+        {
+            if (term.Stages[i].From <= _progress) stageIndex = i;
+        }
+        ShowPage(term, stageIndex, notice);
     }
 
-    /// <summary>用語を開く（索引と関連の用語から。索引は残し、「用語の索引に戻る」で戻れる）。</summary>
-    private void ShowTerm(DbTerm term, string? notice)
+    /// <summary>用語の解説を、指定した段階で出す（開くときと、戻るとき）。</summary>
+    private void ShowPage(DbTerm term, int stageIndex, string? notice)
     {
         if (_term?.Id != term.Id) _advanceOffer = null;
         _term = term;
+        _stageIndex = stageIndex;
         _notice = notice;
         _showRecent = false;
-        // 進行度までに読める最新の段階から開く。まだ読める段階がなければ最初の段階（ネタバレ警告つき）
-        _stageIndex = 0;
-        for (var i = 0; i < term.Stages.Count; i++)
-        {
-            if (term.Stages[i].From <= _progress) _stageIndex = i;
-        }
-
         if (_search.TextLength > 0) _search.Clear(); // 検索結果を閉じて本文を出す
         Rebuild();
         UpdateState();
         TermShown?.Invoke(term.Id);
+    }
+
+    /// <summary>見ている用語か索引を、戻る先の履歴に積む（何も開いていなければ積まない）。MaxHistory を超えたら古いものから捨てる。</summary>
+    private void PushHistory()
+    {
+        BackEntry? entry = _term is not null ? new TermBack(_term, _stageIndex)
+            : _indexList is not null ? new IndexBack(_indexByCategory, (_indexList.SelectedItem as IndexItem)?.Term.Id, _indexList.TopIndex)
+            : null;
+        if (entry is null) return;
+        _history.Add(entry);
+        if (_history.Count > MaxHistory) _history.RemoveAt(0);
+    }
+
+    /// <summary>
+    /// 一つ前の用語か索引に戻る（「＜ 〇〇に戻る」、Alt+←）。用語はそのとき見ていた段階で出し、
+    /// 「進行度を…まで進めますか？」は出さない（ネタバレの解除は、オーバーレイを閉じるまで覚えている）。戻る操作は履歴に積まない。
+    /// </summary>
+    public void GoBack()
+    {
+        if (_history.Count == 0) return;
+        var entry = _history[^1];
+        _history.RemoveAt(_history.Count - 1);
+        _advanceOffer = null;
+        switch (entry)
+        {
+            case TermBack back:
+                CloseIndex();
+                ShowPage(back.Term, Math.Clamp(back.StageIndex, 0, Math.Max(0, back.Term.Stages.Count - 1)), notice: null);
+                break;
+            case IndexBack back:
+                OpenIndex(back);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// 「＜ 〇〇に戻る」の文とツールチップを、一つ前の履歴に合わせる。
+    /// 用語の名前が長くて maxWidth に収まらなければ、名前を「…」で切る（「に戻る」は残す）。
+    /// </summary>
+    private void SetBackLink(LinkLabel link, int maxWidth)
+    {
+        if (_history[^1] is not TermBack back)
+        {
+            link.Text = "＜ 用語の索引に戻る";
+            _tips.SetToolTip(link, "用語の索引に戻ります（Alt+←）");
+            return;
+        }
+        var name = back.Term.Name;
+        link.Text = $"＜ {name}に戻る";
+        if (link.PreferredWidth > maxWidth)
+        {
+            // 収まるいちばん長い名前の頭を探す（サロゲートペアや結合文字を分けないよう、文字の単位で数える）
+            var info = new System.Globalization.StringInfo(name);
+            string Cut(int n) => $"＜ {(n > 0 ? info.SubstringByTextElements(0, n) : "")}…に戻る";
+            int lo = 0, hi = info.LengthInTextElements - 1;
+            while (lo < hi)
+            {
+                var mid = (lo + hi + 1) / 2;
+                link.Text = Cut(mid);
+                if (link.PreferredWidth <= maxWidth) lo = mid;
+                else hi = mid - 1;
+            }
+            link.Text = Cut(lo);
+        }
+        _tips.SetToolTip(link, $"「{name}」に戻ります（Alt+←）");
     }
 
     public void Navigate(int delta)
@@ -469,12 +560,14 @@ internal sealed class TermPanel : UserControl
         }
 
         var term = _term;
-        if (_indexPanel is not null)
+        if (_history.Count > 0)
         {
-            var back = RequestLink("＜ 用語の索引に戻る", "索引の一覧に戻ります");
+            var back = RequestLink("", "");
             back.Margin = new Padding(0, Si(8), 0, 0);
-            back.LinkClicked += (_, _) => BeginInvoke(BackToIndex);
+            back.LinkClicked += (_, _) => BeginInvoke(GoBack);
             _content.Controls.Add(back);
+            // 幅は入れてから測る（表示倍率の違うモニターでは、入れたときに文字の大きさが変わることがある）
+            SetBackLink(back, ContentWidth);
         }
         if (_notice is not null) AddLabel(_notice, _fontSmall, Theme.Link, Si(10));
         AddLabel(term.Name, _fontName, Theme.Gold, Si(6));
@@ -547,7 +640,7 @@ internal sealed class TermPanel : UserControl
                     Margin = new Padding(0, 0, Si(16), Si(6)),
                 };
                 // クリック中のコントロールを作り直すと例外になるので、処理が終わってから切り替える
-                link.LinkClicked += (_, _) => BeginInvoke(() => ShowTerm(r, notice: null)); // 索引から来ていれば、索引に戻れるまま
+                link.LinkClicked += (_, _) => BeginInvoke(() => ShowTerm(r));
                 links.Controls.Add(link);
             }
             _content.Controls.Add(links);
@@ -931,13 +1024,19 @@ internal sealed class TermPanel : UserControl
     /// <summary>
     /// 用語の索引を開く（≡ のメニュー、最近見た用語の下の行から）。進行度までの用語を、章（初登場の段階）ごとか種類ごとに並べる。
     /// 進行度より先の用語は、設定の「先の用語も検索に出す」がオンのときだけ出す（検索と同じ決まり）。開いているあいだだけ一覧を作る。
+    /// 用語を見ていたときは、その用語を戻る先の履歴に積む（見出しの上の「＜ 〇〇に戻る」で戻れる）。
     /// </summary>
-    public void OpenIndex()
+    public void OpenIndex() => OpenIndex(restore: null);
+
+    /// <param name="restore">戻ってきたときの索引の状態（並べ方・選んでいた用語・いちばん上の行）。null なら、ふつうに開く。</param>
+    private void OpenIndex(IndexBack? restore)
     {
+        if (_indexPanel is null && restore is null) PushHistory();
         _term = null;
         _notice = null;
         _showRecent = false;
         if (_search.TextLength > 0) _search.Clear();
+        if (restore is not null) _indexByCategory = restore.ByCategory;
         if (_indexPanel is null)
         {
             _indexList = new ListBox
@@ -950,15 +1049,17 @@ internal sealed class TermPanel : UserControl
                 IntegralHeight = false,
             };
             _indexList.DrawItem += OnDrawIndex;
+            // 用語を開くと索引を捨てるので、一覧のクリックやキーの処理が終わってから開く
             _indexList.MouseClick += (_, e) =>
             {
                 var i = _indexList.IndexFromPoint(e.Location);
-                if (i >= 0) OpenIndexItem(i);
+                if (i >= 0) BeginInvoke(() => OpenIndexItem(i));
             };
             _indexList.KeyDown += (_, e) =>
             {
                 if (e.KeyCode != Keys.Enter) return;
-                if (_indexList.SelectedIndex >= 0) OpenIndexItem(_indexList.SelectedIndex);
+                var i = _indexList.SelectedIndex;
+                if (i >= 0) BeginInvoke(() => OpenIndexItem(i));
                 e.Handled = e.SuppressKeyPress = true;
             };
             _indexList.HandleCreated += (_, _) => NativeMethods.SetWindowTheme(_indexList.Handle, "DarkMode_Explorer", null);
@@ -975,9 +1076,17 @@ internal sealed class TermPanel : UserControl
             bar.Controls.Add(_byCategory);
             bar.Paint += (_, e) => Theme.DrawDots(e.Graphics, Si(12), bar.Width - Si(12), bar.Height - 1, S(1));
 
+            // 見出しの上の「＜ 〇〇に戻る」（解説の本文のいちばん上のものと同じ形。戻る先がなければ行ごと隠す）
+            _indexBack = RequestLink("", "");
+            _indexBack.LinkClicked += (_, _) => BeginInvoke(GoBack);
+            _indexBackRow = new Panel { Dock = DockStyle.Top, Visible = false };
+            _indexBackRow.Controls.Add(_indexBack);
+
+            // ドッキングは後から追加したものが先に配置される（上から 戻るの行、見出しの行、残りが一覧）
             _indexPanel = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Back };
             _indexPanel.Controls.Add(_indexList);
             _indexPanel.Controls.Add(bar);
+            _indexPanel.Controls.Add(_indexBackRow);
             Controls.Add(_indexPanel);
             // ドッキングは子の並びの後ろから順に配置される。いちばん前に置いて最後に配置し、ヘッダーとフッターの残りを埋める
             // （後ろに置くと先に全体を埋め、見出しの行の「章ごと」「種類ごと」が検索窓の行の下に隠れる）
@@ -985,6 +1094,19 @@ internal sealed class TermPanel : UserControl
             LayoutIndex();
             FillIndex();
         }
+        else if (restore is not null)
+        {
+            FillIndex();
+        }
+        if (restore is not null)
+        {
+            // 戻ってきたときは、選んでいた用語と一覧の位置を元に戻す
+            var row = restore.SelectedId is null ? -1
+                : _indexList!.Items.Cast<object>().ToList().FindIndex(r => r is IndexItem item && item.Term.Id == restore.SelectedId);
+            if (row >= 0) _indexList!.SelectedIndex = row;
+            _indexList!.TopIndex = Math.Clamp(restore.TopIndex, 0, Math.Max(0, _indexList.Items.Count - 1));
+        }
+        UpdateIndexBack();
         Rebuild();
         UpdateState();
         TermShown?.Invoke(null);
@@ -996,24 +1118,25 @@ internal sealed class TermPanel : UserControl
     {
         if (_indexPanel is null) return;
         var panel = _indexPanel;
+        if (_indexBack is not null) _tips.SetToolTip(_indexBack, null);
         _indexPanel = null;
         _indexList = null;
         _indexTitle = null;
         _byChapter = _byCategory = null;
+        _indexBackRow = null;
+        _indexBack = null;
         Controls.Remove(panel);
         panel.Dispose();
     }
 
-    /// <summary>索引から開いた用語を閉じて、索引に戻る。</summary>
-    private void BackToIndex()
+    /// <summary>索引の見出しの上の「＜ 〇〇に戻る」を、今の履歴に合わせる（戻る先がなければ行ごと隠す）。</summary>
+    private void UpdateIndexBack()
     {
-        if (_indexPanel is null) return;
-        _term = null;
-        _notice = null;
-        Rebuild();
-        UpdateState();
-        TermShown?.Invoke(null);
-        _indexList?.Focus();
+        if (_indexBackRow is null || _indexBack is null) return;
+        _indexBackRow.Visible = _history.Count > 0;
+        if (_history.Count == 0) return;
+        SetBackLink(_indexBack, Width - Padding.Horizontal - _indexBackRow.Padding.Horizontal);
+        _indexBackRow.Height = _indexBackRow.Padding.Vertical + _indexBack.Height;
     }
 
     private void SetIndexOrder(bool byCategory)
@@ -1041,6 +1164,11 @@ internal sealed class TermPanel : UserControl
         }
         _indexTitle.Font = _fontNav;
         _indexTitle.Dock = DockStyle.Fill;
+        // 戻るの行は、解説の本文のいちばん上のリンクと同じ左の位置・上の余白にする
+        _indexBackRow!.Padding = new Padding(Si(18), Si(12), Si(10), Si(2));
+        _indexBack!.Font = _fontSmall;
+        _indexBack.Location = new Point(_indexBackRow.Padding.Left, _indexBackRow.Padding.Top);
+        UpdateIndexBack();
     }
 
     /// <summary>索引の行を作り直す（並べ方を変えたとき、進行度を変えたとき）。</summary>
@@ -1092,7 +1220,7 @@ internal sealed class TermPanel : UserControl
 
     private void OpenIndexItem(int index)
     {
-        if (_indexList?.Items[index] is IndexItem item) ShowTerm(item.Term, notice: null);
+        if (_indexList is { } list && index < list.Items.Count && list.Items[index] is IndexItem item) ShowTerm(item.Term);
     }
 
     private void OnDrawIndex(object? sender, DrawItemEventArgs e)

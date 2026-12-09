@@ -20,7 +20,7 @@ hsr-lore-overlay（アプリ）の動作を確かめる項目の一覧です。�
 |---|---|
 | OCR・照合・前処理（`Ocr/`） | APP-BLD-01、APP-OCR-01〜04。ゲームで APP-CAP-01〜03 |
 | 画面の取り込み・オーバーレイ（`App/ScreenCapture.cs`、`Ui/OverlayForm.cs`） | APP-OCR-01・03・04、APP-UI-01。ゲームで APP-CAP、APP-HOT-06、APP-SEL |
-| 解説パネル（`Ui/TermPanel.cs`） | APP-UI-01（`panel-*.png`）、APP-OCR-03。ゲームで APP-PNL |
+| 解説パネル（`Ui/TermPanel.cs`） | APP-UI-01（`panel-*.png`、`overlay-index*.png`、出力の「戻る:」の行）、APP-OCR-03。ゲームで APP-PNL |
 | 検索・別名（`Ui/TermPanel.cs`、`Db/TermDb.cs`） | APP-UI-01（`panel-search-*.png`）。ゲームで APP-SRC |
 | オーバーレイの使い勝手（使い方・進行度の確認・不具合の報告・最近見た用語・索引・ハイライトの濃さ。`Ui/HelpView.cs`、`App/BugReport.cs`、`Ui/OverlayForm.cs`、`Ui/TermPanel.cs`） | APP-UI-01（`overlay*.png`、`help.png`、`panel-advance*.png`、`menu.png`）、APP-USE-05、APP-OCR-01、APP-IDLE-01。ゲームで APP-USE |
 | 設定画面・ダイアログ・見た目（`Ui/SettingsDialog.cs`、`Ui/ThemedDialog.cs`、`Ui/Theme.cs` など） | APP-UI-01（全画像）。ゲームで APP-SET、APP-SCL |
@@ -53,7 +53,7 @@ hsr-lore-overlay（アプリ）の動作を確かめる項目の一覧です。�
 | 道具 | 確かめること | 時間 | 画面に出るもの |
 |---|---|---|---|
 | `powershell -ExecutionPolicy Bypass -File tools\check\render-check.ps1 -Exe <exe> -ScreenShots <フォルダー>` | OCR とハイライト。フォルダーのスクリーンショットを進行度 luofu-3 で読み、正解の一覧と比べる。書き出しは `%TEMP%\hsr-lore-render`。`-ScreenShots` を省くと、元のチェックアウトの `tools` の下の git 管理外の `ScreenShot` フォルダーを探す | 約30秒 | なし（画面の外に開く） |
-| `dotnet run --project tools/check/DialogShot -- <DB> <出力フォルダー>` | 画面の見た目。設定画面・進行度・確認・エラー・通知・メニュー・解説パネル・申請の画面を PNG にする。段階の選択肢（`stage-choices.txt`）、申請の URL の例と長さ、GitHub の本文の例も出す | 約1分 | なし（画面の外に描く。描く途中の例外は終了コードで知らせ、ダイアログは出さない） |
+| `dotnet run --project tools/check/DialogShot -- <DB> <出力フォルダー>` | 画面の見た目。設定画面・進行度・確認・エラー・通知・メニュー・解説パネル・申請の画面を PNG にする。段階の選択肢（`stage-choices.txt`）、申請の URL の例と長さ、GitHub の本文の例も出す。解説パネルの「戻る」の動き（関連・索引・検索などから移って戻る、Alt+←、× で消える、20件まで）を順に確かめ、「戻る:」の行に OK / NG を出す | 約1分 | なし（画面の外に描く。描く途中の例外は終了コードで知らせ、ダイアログは出さない） |
 | `powershell -ExecutionPolicy Bypass -File tools\check\measure-idle.ps1 -Exe <exe>` | 待機中のメモリ・CPU・起動時間。起動の5秒後の自動更新を確かめたあとの値 | 約20秒 | 起動時のネタバレの注意（Enter を送って閉じる）と起動時の通知が一瞬。アプリが起動中なら測らずに止まる。起動オプションは `-Arguments '<オプション>'`（1つの文字列で） |
 | `dotnet run --project tools/check/DbUpdateCheck` | 用語DBの自動更新。一時フォルダーとローカルの HTTP サーバーで31件 | 約30秒 | なし。開拓者の設定・取得済みのDB・ログにも触れない |
 | `dotnet run --project tools/check/SettingsCheck` | Windows の起動時に開始する設定（Run の読み書き・書き直し）、設定とデータを消す、増えた用語の数え方を7件。Run にはアプリの値とは別の名前で書き、終わったら消す | 数秒 | なし。開拓者の設定・取得済みのDB・ログ・Run の値にも触れない |
@@ -139,14 +139,14 @@ HsrLoreOverlay.exe --db tools\TestData\test-db.json --progress luofu-3 --image <
 | APP-UI-01 | 自動 | すべての画面 | なし | DialogShot を `tools/TestData/test-db.json` と `src/HsrLoreOverlay/Data/ja.json` の2つで走らせ、全画像を見る | 終了コード 0。どの画像も文字の見切れ・重なり・白地に赤い×（描く途中の例外）がない。画像の一覧は下 | 画像を目で見る |
 | APP-UI-02 | 自動 | 段階の選択肢の文 | 用語DBのリポジトリ | DialogShot を同梱のDB（`ja.json`）で走らせ、出た `stage-choices.txt` を、用語DBの `requests/stage-options.json` の選択肢と比べる | 一字も違わない（違うと、フォームの段階の欄が空で開く） | ファイルを比べる |
 
-DialogShot の画像（2026-12-09 の時点）:
+DialogShot の画像（2026-12-10 の時点）:
 
 - 設定画面: `settings.png`（`--db` で指定）、`settings-bundled.png`（同梱のDB）、`settings-restart.png`（起動時にオフだった自動更新をオンにした直後）、`settings-compact.png`（詰めた並べ方）、`settings-full.png`（詰めない並べ方）。モニターの作業領域が狭い PC では、上の4枚も詰めた並べ方になる
 - ダイアログと通知: `progress.png`、`confirm.png`、`startup-warning.png`、`error.png`、`toast.png`（起動時の通知）、`toast-not-game.png`（ゲームでないとき）、`menu.png`（オーバーレイの ≡ のメニューそのもの）、`help.png`（使い方の単独のダイアログ）
 - 設定とデータ・通知領域: `menu-tray.png`（通知領域のメニュー。使い方を足した）、`settings-more.png`（設定画面の「その他…」）、`delete-confirm.png`（消す前の確認）、`delete-done.png`（消したあと）、`settings-dbadded.png`（自動更新のあとの版の行。新しい用語の数）
 - アプリの更新: `update.png`（聞く）、`update-working.png`（取得中）、`update-failed.png`（失敗）、`menu-update.png`（見つけたあとのメニューの項目。金の文字）、`toast-update-found.png`（ゲームが手前のときの通知）、`toast-updated.png`（更新のあとの起動）
-- オーバーレイ（ゲームの画像は使わず、文字を描いた 4K の仮の画面で）: `overlay.png`・`overlay-weak.png`・`overlay-strong.png`（ハイライトの濃さ 標準・控えめ・強め）、`overlay-hidden.png`（ハイライトを隠したとき）、`overlay-notice.png`（外から帯の前に1行を付けたとき。`OverlayForm.Notice`）、`overlay-help.png`・`overlay-help-150.png`（使い方のカード。表示の大きさ 150% でも収まる）、`overlay-recent.png`・`overlay-recent-empty.png`（最近見た用語）、`overlay-index.png`・`overlay-index-category.png`・`overlay-index-term.png`（用語の索引の章ごと・種類ごと・索引から開いた用語）、`overlay-index-1080p-150.png`・`overlay-index-1080p-150-x200.png`（1080p・Windows 150% で、表示の大きさ 100% と 200% と同じ論理の大きさ。DialogShot のモニターの表示倍率に合わせて仮の画面の大きさを変える）、`overlay-status-1080p-150-x200.png`（同じ狭い画面で、いちばん長い案内の帯。パネルの左の幅で折り返す）
-- 解説パネル: `panel-advance.png`・`panel-advance-done.png`・`panel-advance-once.png`（「進行度を…まで進めますか？」と、進めた・今回だけ見るのあと）、`panel-spoiler.png`、`panel-character.png`、`panel-realname*.png`（本名の5つ: 明かされる前・後・ネタバレの確認・長い本名など）、`panel-category-long.png`、`panel-other.png`
+- オーバーレイ（ゲームの画像は使わず、文字を描いた 4K の仮の画面で）: `overlay.png`・`overlay-weak.png`・`overlay-strong.png`（ハイライトの濃さ 標準・控えめ・強め）、`overlay-hidden.png`（ハイライトを隠したとき）、`overlay-notice.png`（外から帯の前に1行を付けたとき。`OverlayForm.Notice`）、`overlay-help.png`・`overlay-help-150.png`（使い方のカード。表示の大きさ 150% でも収まる）、`overlay-recent.png`・`overlay-recent-empty.png`（最近見た用語）、`overlay-index.png`・`overlay-index-category.png`・`overlay-index-term.png`（用語の索引の章ごと・種類ごと・索引から開いた用語）、`overlay-index-back.png`（用語を見ていて索引を開いたとき。見出しの上に「＜ 〇〇に戻る」）、`overlay-index-1080p-150.png`・`overlay-index-1080p-150-x200.png`（1080p・Windows 150% で、表示の大きさ 100% と 200% と同じ論理の大きさ。DialogShot のモニターの表示倍率に合わせて仮の画面の大きさを変える）、`overlay-status-1080p-150-x200.png`（同じ狭い画面で、いちばん長い案内の帯。パネルの左の幅で折り返す）
+- 解説パネル: `panel-advance.png`・`panel-advance-done.png`・`panel-advance-once.png`（「進行度を…まで進めますか？」と、進めた・今回だけ見るのあと）、`panel-spoiler.png`、`panel-character.png`、`panel-realname*.png`（本名の5つ: 明かされる前・後・ネタバレの確認・長い本名など）、`panel-category-long.png`、`panel-other.png`、`panel-back.png`・`panel-back-long.png`・`panel-back-spoiler.png`（関連の用語に移ったときの「＜ 〇〇に戻る」、戻る先の名前が長くて「…」で切るとき、ネタバレを解いた先の段階から別の用語に移って戻ったとき）
 - 検索と申請の入口: `panel-search-add.png`、`panel-search-partial.png`、`panel-search-long.png`、`panel-request-exists.png`、`panel-request-hidden.png`
 - 申請の画面: `request-add.png`、`request-edit.png`、`request-stage.png`、`request-stage-alias.png`、`request-stage-back.png`、`request-report.png`、`request-report-leak.png`（気になった点の6つの選択肢で、2行目の長いものを選んだとき）、`request-tabs.png`、`request-add-off.png`、`request-add-restart.png`
 
@@ -203,6 +203,7 @@ DialogShot の画像（2026-12-09 の時点）:
 | APP-PNL-05 | ゲーム | 申請の2つのリンク | 進行度までに初登場する用語 | 解説の下を見る | 「この解説の直しを申請」と「この解説について報告」が横に並ぶ。進行度より先に初登場する用語には出ない | 目で見る |
 | APP-PNL-06 | ゲーム | 用語の種類 | なし | 名前の下と検索の候補を見る | 9つの種類の名前（「人物・個体」「場所・天体」など）が出る | 目で見る（`panel-category-long.png`） |
 | APP-PNL-07 | ゲーム | 閉じる | 解説を開いている | × を押す | 検索窓だけに戻る | 目で見る |
+| APP-PNL-08 | ゲーム | 前の用語に戻る | 段階が2つ以上あり、関連用語のある用語 | ハイライトから用語を開き、＜ ＞ で段階を変えてから関連用語を押す。本文のいちばん上の「＜ 〇〇に戻る」を押す。もう一度関連用語に移り、← → と Alt+← を押す。≡ →「用語の索引」で「種類ごと」にして用語を開き、関連用語に移ってから「＜ 〇〇に戻る」を2回押す。用語を移ってから × を押し、もう一度用語を開く | 移った先の本文の上に「＜ 〇〇に戻る」（〇〇は前の用語の名前。1行に収まらなければ「…」で切る）。押すと前の用語に、見ていた段階で戻る。ネタバレを解いた段階は解いたまま、「進行度を…まで進めますか？」は出ない。初めに開いた用語には出ない。← → は段階の切り替えのまま、Alt+← で戻る。索引から開いた用語では「＜ 用語の索引に戻る」になり、戻ると索引が種類ごとのまま、開いた用語を選んだ所に出る。用語を見ていて索引を開いたときは、索引の見出しの上に「＜ 〇〇に戻る」。× のあとに開いた用語には出ない | 目で見る（`panel-back*.png`、`overlay-index-back.png`。DialogShot の出力の「戻る:」の行で、検索・追加の申請からの移り方と、20件までも確かめる） |
 
 ### 3.9 検索と別名（SRC）
 
@@ -375,7 +376,7 @@ DialogShot の画像（2026-12-09 の時点）:
 **ゲーム**（開拓者の PC で、ゲームの上で）
 
 - [ ] はじめて使う流れ: APP-PRG-01、APP-NTF-01、APP-USE-01、APP-PRG-04・05
-- [ ] ふだんの使い方: APP-HOT-01〜07、APP-CAP-01〜04、APP-PNL-01〜07、APP-SRC-01〜06、APP-SEL-01〜04、APP-USE-02〜04・06〜10
+- [ ] ふだんの使い方: APP-HOT-01〜07、APP-CAP-01〜04、APP-PNL-01〜08、APP-SRC-01〜06、APP-SEL-01〜04、APP-USE-02〜04・06〜10
 - [ ] 設定と表示: APP-SCL-01、APP-SET-01〜05、APP-MNU-01・02、APP-PRG-02・03、APP-END-01・02、APP-DBU-05
 - [ ] 待機中: APP-IDLE-03
 - [ ] アプリの更新: APP-UPD-03・04・06
