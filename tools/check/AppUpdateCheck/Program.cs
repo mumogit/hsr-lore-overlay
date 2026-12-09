@@ -1,7 +1,10 @@
 // アプリの更新（AppUpdater）の確認・取得・差し替えを、一時フォルダーとローカルの HTTP サーバーで試す（約20秒。うち10秒は時間切れの確認）。
 // ユーザーの画面にも、ユーザーの設定・取得済みのDB・ログ（%LOCALAPPDATA%\HsrLoreOverlay）にも触れない。書き出しは %TEMP%\hsr-lore-appupdatecheck。
 // 使い方: dotnet run --project tools/check/AppUpdateCheck
-// 配信する zip の中の exe には、アプリの dll（ファイルの版はアプリと同じ）を HsrLoreOverlay.exe の名前で入れる（起動はしない）。
+// 配信する zip の中の exe には、アプリの dll（ファイルの版はアプリと同じ）を HsrLoreOverlay.exe の名前で入れる。
+// 新しい版の起動は、AppUpdater.StartOverride で受け取るだけにする（実際には起動しない）。
+// 1ファイルの exe で差し替えから起動し直しまでを通す試しは、tools/check/AppSwapCheck。
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
@@ -18,6 +21,8 @@ var root = Path.Combine(Path.GetTempPath(), "hsr-lore-appupdatecheck");
 if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
 Directory.CreateDirectory(root);
 ErrorLog.FilePath = Path.Combine(root, "error.log");
+// 起動してよいと決めた試しの外で、起動しようとしたら失敗にする
+AppUpdater.StartOverride = _ => throw new InvalidOperationException("この試しでは新しい版を起動しないはず");
 
 var appDll = typeof(AppUpdater).Assembly.Location;
 var exeVersion = FileVersionInfo.GetVersionInfo(appDll).ProductVersion!.Split('+')[0];
@@ -109,14 +114,37 @@ Case("応答がないときは10秒で打ち切る", _ =>
 
 // ---- 取得して差し替える ----
 
-Case("取得・確かめ・差し替え（HTTP）。前の版は .old に残り、CleanUp で消える", dir =>
+Case("新しい版に渡す起動オプション（引き継いで --after-update を付ける。重ねない）", _ =>
+{
+    var a = AppUpdater.RestartArguments(["--db-update-url", "http://x/", "--after-update", "--app-update-url", "C:\\a b"]);
+    string[] expected = ["--db-update-url", "http://x/", "--app-update-url", "C:\\a b", "--after-update"];
+    Expect(a.SequenceEqual(expected), $"違う: {string.Join(" ", a)}");
+    Expect(AppUpdater.RestartArguments([]).SequenceEqual(["--after-update"]), "オプションがないとき");
+    return string.Join(" ", a);
+});
+
+Case("取得・確かめ・差し替え・起動（HTTP）。前の版は .old に残り、CleanUp で消える", dir =>
 {
     var (app, update) = AppDirs(dir);
     Publish(Path.Combine(dir, "release"), exeVersion);
     var src = Serve(dir);
     var manifest = AppUpdater.Check(src, "0.9.0").Manifest ?? throw new Exception("manifest を読めない");
     var reported = new List<(long, long)>();
-    AppUpdater.Prepare(src, manifest, app, update, (d, t) => reported.Add((d, t)), CancellationToken.None);
+    var started = new List<ProcessStartInfo>();
+    using (Starting(info =>
+    {
+        // 起動するときには、もう差し替わっている
+        Expect(File.ReadAllBytes(Path.Combine(app, AppUpdater.ExeName)).AsSpan().SequenceEqual(File.ReadAllBytes(appDll)), "起動の前に差し替わっていない");
+        started.Add(info);
+        return null;
+    }))
+    {
+        AppUpdater.Update(src, manifest, app, update, ["--db", "x.json", "--after-update"], (d, t) => reported.Add((d, t)), CancellationToken.None);
+    }
+    Expect(started.Count == 1, $"起動が {started.Count} 回");
+    var s = started[0];
+    Expect(s.FileName == Path.Combine(app, AppUpdater.ExeName) && s.WorkingDirectory == app && !s.UseShellExecute, $"起動のしかたが違う: {s.FileName}（{s.WorkingDirectory}）");
+    Expect(s.ArgumentList.SequenceEqual(["--db", "x.json", "--after-update"]), $"起動オプションが違う: {string.Join(" ", s.ArgumentList)}");
     Expect(File.ReadAllBytes(Path.Combine(app, AppUpdater.ExeName)).AsSpan().SequenceEqual(File.ReadAllBytes(appDll)), "exe が新しいものになっていない");
     foreach (var name in AppUpdater.DistFiles)
     {
@@ -129,7 +157,7 @@ Case("取得・確かめ・差し替え（HTTP）。前の版は .old に残り�
     AppUpdater.CleanUp(app, update);
     Expect(!Directory.EnumerateFiles(app, "*" + AppUpdater.OldSuffix).Any(), ".old が残っている");
     Expect(!Directory.Exists(update), "取得に使ったフォルダーが残っている");
-    return $"進み具合の知らせ {reported.Count} 回、{manifest.Files[AppUpdater.Platform].Size:N0} バイト";
+    return $"進み具合の知らせ {reported.Count} 回、{manifest.Files[AppUpdater.Platform].Size:N0} バイト、起動オプション {string.Join(" ", s.ArgumentList)}";
 });
 
 PrepareFails("SHA-256 が違う", "SHA-256", dir => Publish(Path.Combine(dir, "release"), exeVersion, m => m["files"]!["win-x64"]!["sha256"] = new string('0', 64)));
@@ -174,7 +202,7 @@ Case("差し替えの途中で失敗したら元に戻す（ファイルを開�
     // 3つめのファイルを、ほかから名前を変えられないように開いておく
     using (new FileStream(Path.Combine(app, "THIRD-PARTY-NOTICES.txt"), FileMode.Open, FileAccess.Read, FileShare.Read))
     {
-        ex = Throws(() => AppUpdater.Prepare(src, manifest, app, update, null, CancellationToken.None));
+        ex = Throws(() => AppUpdater.Update(src, manifest, app, update, ["--after-update"], null, CancellationToken.None));
     }
     Expect(ex is IOException && ex.Message.Contains("差し替えられません"), $"理由が違う: {ex.GetType().Name} {ex.Message}");
     ExpectUntouched(app);
@@ -200,15 +228,19 @@ Case("取得の途中で取り消せる", dir =>
     return $"{sw.Elapsed.TotalSeconds:F1} 秒で止まった";
 });
 
-Case("元に戻す（新しい版を起動できなかったとき）", dir =>
+StartFails("新しい版を起動できなければ元に戻す", new Win32Exception(193), "起動できません");
+// 差し替えたあとに、まだ使っていないアセンブリを読もうとしたとき（1ファイルの exe では、Message が空の FileNotFoundException になる）
+StartFails("起動の思わぬ失敗（Message が空の FileNotFoundException）でも元に戻す", new FileNotFoundException("", "System.Example, Version=10.0.0.0"),
+           "FileNotFoundException: System.Example");
+
+Case("Message が空の例外の要約（画面に出す文）", _ =>
 {
-    var (app, update) = AppDirs(dir);
-    var src = Publish(Path.Combine(dir, "release"), exeVersion);
-    var manifest = AppUpdater.Check(src, "0.9.0").Manifest!;
-    AppUpdater.Prepare(src, manifest, app, update, null, CancellationToken.None);
-    AppUpdater.RollBack(app);
-    ExpectUntouched(app);
-    return "前の3つのファイルに戻った";
+    var a = ErrorLog.Summary(new FileNotFoundException("", "System.Diagnostics.Process, Version=10.0.0.0"));
+    Expect(a == "FileNotFoundException: System.Diagnostics.Process, Version=10.0.0.0", $"違う: {a}");
+    Expect(ErrorLog.Summary(new IOException("理由")) == "理由", "Message があるときは Message");
+    Expect(ErrorLog.Summary(null) == "", "null のとき");
+    Expect(AppUpdater.Reason(new FileNotFoundException("", "X")) == "FileNotFoundException: X", "Reason でも同じ");
+    return a;
 });
 
 Console.WriteLine();
@@ -266,6 +298,30 @@ void PrepareFails(string name, string messagePart, Func<string, string> prepare)
     Expect(!Directory.Exists(update), "取得に使ったフォルダーが残っている");
     return ex.Message;
 });
+
+// 差し替えたあとの起動に失敗して、元に戻し、理由を書いた IOException を投げること
+void StartFails(string name, Exception failure, string messagePart) => Case(name, dir =>
+{
+    var (app, update) = AppDirs(dir);
+    var src = Publish(Path.Combine(dir, "release"), exeVersion);
+    var manifest = AppUpdater.Check(src, "0.9.0").Manifest!;
+    var extracted = AppUpdater.Prepare(src, manifest, app, update, null, CancellationToken.None);
+    Exception ex;
+    using (Starting(_ => throw failure)) ex = Throws(() => AppUpdater.InstallAndStart(extracted, app, ["--after-update"]));
+    Expect(ex is IOException && ex.InnerException == failure, $"失敗の種類が違う: {ex.GetType().Name} {ex.Message}");
+    Expect(ex.Message.Contains(messagePart) && ex.Message.Contains("今の版のまま"), $"理由に「{messagePart}」がない: {ex.Message}");
+    Expect(AppUpdater.IsExpected(ex), "想定した失敗として扱われない");
+    ExpectUntouched(app);
+    return ex.Message;
+});
+
+// この中だけ、新しい版の起動の代わりに start を呼ぶ
+IDisposable Starting(Func<ProcessStartInfo, Process?> start)
+{
+    var before = AppUpdater.StartOverride;
+    AppUpdater.StartOverride = start;
+    return new Restore(() => AppUpdater.StartOverride = before);
+}
 
 // アプリのフォルダー（前の版の3つのファイルと、ほかのファイル）と、取得に使うフォルダー
 (string App, string Update) AppDirs(string dir)
@@ -348,6 +404,11 @@ string Publish(string folder, string version, Action<JsonObject>? editManifest =
     editManifest?.Invoke(manifest);
     File.WriteAllText(Path.Combine(folder, AppUpdater.ManifestName), json ?? manifest.ToJsonString());
     return folder;
+}
+
+sealed class Restore(Action action) : IDisposable
+{
+    public void Dispose() => action();
 }
 
 /// <summary>

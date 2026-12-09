@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    1ファイルの exe での差し替えの試し（tools/check/AppSwapCheck が発行して使う。単独では使わない）。
+    配布の exe と同じ形（自己完結の1ファイル、ネイティブDLLも含める、デバッグ情報を埋め込む）にする。
+    アプリの internal な型を直接使う（アプリ側の InternalsVisibleTo）。
+    SwapCheckVersion: exe の版。SwapCheckPad=true: 中の dll を大きくして、後ろのアセンブリの位置をずらす（新しい版の役）
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWindowsForms>true</UseWindowsForms>
+    <NoWarn>$(NoWarn);WFO1000</NoWarn>
+    <Configuration>Release</Configuration>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <DebugType>embedded</DebugType>
+    <SatelliteResourceLanguages>ja</SatelliteResourceLanguages>
+    <!-- アプリ（参照先）は自己完結でない exe だが、型を使うだけなので構わない -->
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
+    <Version Condition="'$(SwapCheckVersion)' != ''">$(SwapCheckVersion)</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\HsrLoreOverlay\HsrLoreOverlay.csproj" />
+  </ItemGroup>
+
+  <!-- 新しい版の役: このファイル自身を埋め込んで、dll を 4096 バイト以上大きくする -->
+  <ItemGroup Condition="'$(SwapCheckPad)' == 'true'">
+    <EmbeddedResource Include="Program.cs" LogicalName="pad" />
+  </ItemGroup>
+
+</Project>
