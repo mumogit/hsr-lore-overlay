@@ -10,30 +10,35 @@ hsr-lore-overlay（アプリ）の動作を確かめる項目の一覧です。�
 
 ### いつ走らせるか
 
-- **リリースの前**: 4章のチェックリストをすべて。
+- **リリースの前**: 4章のチェックリストをすべて。リリースの流れは4章の「[リリースの手順](#リリースの手順)」。
+- **Pull Request のたび**: GitHub Actions（`.github/workflows/build.yml`）が、ビルドと確認用の道具（APP-CI-01〜04）を自動で走らせます。手元で走らせるのは、下の表の「手元・ゲーム」の列です。
 - **機能を変えたあと**: 下の対応表で、変えた所に当たる項目を。迷ったら「自動」の項目はすべて走らせます（合わせて2〜3分）。
-- **同梱の用語DB（`src/HsrLoreOverlay/Data/ja.json`）を差し替えたあと**: APP-UI-02、APP-REQ-06、APP-DST-03。
+- **同梱の用語DB（`src/HsrLoreOverlay/Data/ja.json`）を差し替えたあと**: APP-UI-02、APP-REQ-06。APP-DST-03 は Actions の APP-CI-04 が見ます。
 
 ### 変えた所 → 走らせる項目
 
-| 変えた所（主なファイル） | 走らせる項目 |
-|---|---|
-| OCR・照合・前処理（`Ocr/`） | APP-BLD-01、APP-OCR-01〜04。ゲームで APP-CAP-01〜03 |
-| 画面の取り込み・オーバーレイ（`App/ScreenCapture.cs`、`Ui/OverlayForm.cs`） | APP-OCR-01・03・04、APP-UI-01。ゲームで APP-CAP、APP-HOT-06、APP-SEL |
-| 解説パネル（`Ui/TermPanel.cs`） | APP-UI-01（`panel-*.png`、`overlay-index*.png`、出力の「戻る:」の行）、APP-OCR-03。ゲームで APP-PNL |
-| 検索・別名（`Ui/TermPanel.cs`、`Db/TermDb.cs`） | APP-UI-01（`panel-search-*.png`）。ゲームで APP-SRC |
-| オーバーレイの使い勝手（使い方・進行度の確認・不具合の報告・最近見た用語・索引・ハイライトの濃さ。`Ui/HelpView.cs`、`App/BugReport.cs`、`Ui/OverlayForm.cs`、`Ui/TermPanel.cs`） | APP-UI-01（`overlay*.png`、`help.png`、`panel-advance*.png`、`menu.png`）、APP-USE-05、APP-OCR-01、APP-IDLE-01。ゲームで APP-USE |
-| 設定画面・ダイアログ・見た目（`Ui/SettingsDialog.cs`、`Ui/ThemedDialog.cs`、`Ui/Theme.cs` など） | APP-UI-01（全画像）。ゲームで APP-SET、APP-SCL |
-| ホットキー・ゲームの画面の判定（`App/TrayContext.cs`、`App/GameWindow.cs`、`App/HotkeyWindow.cs`） | APP-UI-01（`toast-*.png`）、APP-IDLE-01。ゲームで APP-HOT |
-| 通知・メニュー（`Ui/Toast.cs`、`Ui/ThemedMenu.cs`） | APP-UI-01（`toast*.png`、`menu.png`）。ゲームで APP-NTF、APP-MNU |
-| 進行度・ネタバレの扱い（`Ui/ProgressDialog.cs`、`Ui/StartupWarning.cs`） | APP-UI-01、APP-OCR-01（進行度で検出が変わる）。ゲームで APP-PRG、APP-PNL-02・03 |
-| 用語DBの自動更新（`Db/DbUpdater.cs`、`Db/WinHttpGet.cs`） | APP-DBU-01〜02、APP-UPD-01（取得の部品を共有）、APP-IDLE-01 |
-| 設定・通知領域・起動の使い勝手（`App/StartupRegistration.cs`、`App/DataCleaner.cs`、`App/AppFolders.cs`、`Ui/SettingsDialog.cs`、`Program.cs` の `--startup`） | APP-SET-07、APP-UI-01（`settings*.png`、`menu-tray.png`、`delete-*.png`）、APP-IDLE-01・04。ゲームで APP-SET-06・08・09、APP-MNU-03、APP-DBU-06、手動で APP-SET-10 |
-| アプリの更新（`App/AppUpdater.cs`、`Ui/UpdateDialog.cs`、`App/TrayContext.cs` の起動のあとの確認、`App/SingleInstance.cs`、`Program.cs` の `--after-update`） | APP-UPD-01・02、APP-UI-01（`update*.png`、`menu-update.png`、`toast-update*.png`）、APP-IDLE-01。ゲームで APP-UPD-03〜06 |
-| 申請（`Request/`、`Ui/RequestDialog.cs`） | APP-UI-01（`request-*.png`）、APP-UI-02、APP-REQ。フォームや欄を変えたら E2E |
-| 待機中に動くもの（常駐、スレッド、タイマー、起動の処理。`App/SingleInstance.cs` など） | APP-IDLE-01〜03 |
-| 配布（`tools/publish.ps1`、csproj、`Properties/PublishProfiles/`） | APP-BLD-02、APP-DST-01〜03、APP-UPD-02（`app-manifest-v1.json` で入れ替えられるか） |
-| 文書だけ | なし（README を変えたら、リンクが切れていないかを見る） |
+「Actions」の列は、Pull Request を出すと自動で走ります（結果は Pull Request の Checks）。「手元・ゲーム」の列は、メンテナや開発者が手元で走らせます。render-check（スクリーンショットを使う）、measure-idle（アプリを起動して測る）、DialogShot の画像を目で見ること、ゲームの上の確認は Actions では行いません。
+
+| 変えた所（主なファイル） | Actions | 手元・ゲーム |
+|---|---|---|
+| OCR・照合・前処理（`Ocr/`） | APP-CI-01 | APP-OCR-01〜04。ゲームで APP-CAP-01〜03 |
+| 画面の取り込み・オーバーレイ（`App/ScreenCapture.cs`、`Ui/OverlayForm.cs`） | APP-CI-01・03 | APP-OCR-01・03・04、APP-UI-01（画像を見る）。ゲームで APP-CAP、APP-HOT-06、APP-SEL |
+| 解説パネル（`Ui/TermPanel.cs`） | APP-CI-03（出力の「戻る:」の行。NG で失敗） | APP-UI-01（`panel-*.png`、`overlay-index*.png`）、APP-OCR-03。ゲームで APP-PNL |
+| 検索・別名（`Ui/TermPanel.cs`、`Db/TermDb.cs`） | APP-CI-03 | APP-UI-01（`panel-search-*.png`）。ゲームで APP-SRC |
+| オーバーレイの使い勝手（使い方・進行度の確認・不具合の報告・最近見た用語・索引・ハイライトの濃さ。`Ui/HelpView.cs`、`App/BugReport.cs`、`Ui/OverlayForm.cs`、`Ui/TermPanel.cs`） | APP-CI-03（APP-USE-05 の欄の確かめ、索引の96通りの位置） | APP-UI-01（`overlay*.png`、`help.png`、`panel-advance*.png`、`menu.png`）、APP-USE-05（URL を見る）、APP-OCR-01、APP-IDLE-01。ゲームで APP-USE |
+| 設定画面・ダイアログ・見た目（`Ui/SettingsDialog.cs`、`Ui/ThemedDialog.cs`、`Ui/Theme.cs` など） | APP-CI-03 | APP-UI-01（全画像）。ゲームで APP-SET、APP-SCL |
+| ホットキー・ゲームの画面の判定（`App/TrayContext.cs`、`App/GameWindow.cs`、`App/HotkeyWindow.cs`） | APP-CI-03 | APP-UI-01（`toast-*.png`）、APP-IDLE-01。ゲームで APP-HOT |
+| 通知・メニュー（`Ui/Toast.cs`、`Ui/ThemedMenu.cs`） | APP-CI-03 | APP-UI-01（`toast*.png`、`menu.png`）。ゲームで APP-NTF、APP-MNU |
+| 進行度・ネタバレの扱い（`Ui/ProgressDialog.cs`、`Ui/StartupWarning.cs`） | APP-CI-03 | APP-UI-01、APP-OCR-01（進行度で検出が変わる）。ゲームで APP-PRG、APP-PNL-02・03 |
+| 用語DBの自動更新（`Db/DbUpdater.cs`、`Db/WinHttpGet.cs`） | APP-CI-02（APP-DBU-01、APP-UPD-01。取得の部品を共有） | APP-DBU-02、APP-IDLE-01 |
+| 設定・通知領域・起動の使い勝手（`App/StartupRegistration.cs`、`App/DataCleaner.cs`、`App/AppFolders.cs`、`Ui/SettingsDialog.cs`、`Program.cs` の `--startup`） | APP-CI-02（APP-SET-07）、APP-CI-03 | APP-UI-01（`settings*.png`、`menu-tray.png`、`delete-*.png`）、APP-IDLE-01・04。ゲームで APP-SET-06・08・09、APP-MNU-03、APP-DBU-06、手動で APP-SET-10 |
+| アプリの更新（`App/AppUpdater.cs`、`Ui/UpdateDialog.cs`、`App/TrayContext.cs` の起動のあとの確認、`App/SingleInstance.cs`、`Program.cs` の `--after-update`） | APP-CI-02（APP-UPD-01）、APP-CI-03 | APP-UPD-02、APP-UI-01（`update*.png`、`menu-update.png`、`toast-update*.png`）、APP-IDLE-01。ゲームで APP-UPD-03〜06 |
+| 申請（`Request/`、`Ui/RequestDialog.cs`） | APP-CI-03 | APP-UI-01（`request-*.png`）、APP-UI-02、APP-REQ（APP-REQ-09 は DialogShot の出力を見る）。フォームや欄を変えたら E2E |
+| 待機中に動くもの（常駐、スレッド、タイマー、起動の処理。`App/SingleInstance.cs` など） | APP-CI-01 | APP-IDLE-01〜03 |
+| 配布（`tools/publish.ps1`、csproj、`Properties/PublishProfiles/`） | APP-CI-01。`tools/publish.ps1` は、タグを付けたときの APP-CI-06 で初めて走る | APP-BLD-02、APP-DST-01〜03、APP-UPD-02（`app-manifest-v1.json` で入れ替えられるか） |
+| 確認用の道具（`tools/check/`） | APP-CI-02・03（変えた道具が Actions でも通るか） | 変えた道具を手元で走らせる |
+| GitHub Actions（`.github/workflows/`） | `build.yml` を変えた Pull Request で APP-CI-01〜04 が動くか | `release.yml` を変えたら、次のタグで APP-CI-05〜07 を見る（4章の「リリースの手順」） |
+| 文書だけ | APP-CI-01〜04（通ればよい） | なし（README を変えたら、リンクが切れていないかを見る） |
 
 ## 2. 環境と準備
 
@@ -58,6 +63,17 @@ hsr-lore-overlay（アプリ）の動作を確かめる項目の一覧です。�
 | `dotnet run --project tools/check/DbUpdateCheck` | 用語DBの自動更新。一時フォルダーとローカルの HTTP サーバーで31件 | 約30秒 | なし。開拓者の設定・取得済みのDB・ログにも触れない |
 | `dotnet run --project tools/check/SettingsCheck` | Windows の起動時に開始する設定（Run の読み書き・書き直し）、設定とデータを消す、増えた用語の数え方を7件。Run にはアプリの値とは別の名前で書き、終わったら消す | 数秒 | なし。開拓者の設定・取得済みのDB・ログ・Run の値にも触れない |
 | `dotnet run --project tools/check/AppUpdateCheck` | アプリの更新。版の比べ方、manifest の確かめ、取得・SHA-256・取り出し・差し替え・元に戻す・取り消しを、一時フォルダーとローカルの HTTP サーバーで26件（exe は起動しない） | 約20秒 | なし。開拓者の設定・取得済みのDB・ログにも触れない |
+
+### GitHub Actions（`.github/workflows/`）
+
+| ワークフロー | いつ動くか | すること |
+|---|---|---|
+| `build.yml` | main への Pull Request、main への push、手動（Actions の画面の「Run workflow」） | Windows のランナーで、同梱の用語DBを用語DBの最新のリリースと比べ（違えば注意。失敗にはしない）、ビルドし（警告も失敗）、SettingsCheck・DbUpdateCheck・AppUpdateCheck・DialogShot（2つのDB。終了コードだけを見て、画像は残さない）を走らせる。APP-CI-01〜04 |
+| `release.yml` | `v1.2.3`（正式版）か `v1.2.3-rc1`（試験版）の形のタグの push | タグと版を確かめ（APP-CI-05）、`build.yml` と同じ確かめを走らせ（正式版は同梱の用語DBが違えば失敗）、`tools/publish.ps1` で zip と `app-manifest-v1.json` を作って確かめ（APP-CI-06）、下書きのリリースを作る（APP-CI-07）。**公開はしない** |
+
+- 結果は Pull Request の Checks か、リポジトリの Actions のタブで見ます。失敗の理由は、ログと注釈（赤と黄色の印）に出ます
+- Actions のランナーで作った exe は、手元で作った exe とバイト単位では同じになりません（同じコミットから作っても、SHA-256 は違う）。リリースに付けるのは Actions で作った zip です
+- ランナーに画面のフォント（Yu Gothic UI）がないときは、DialogShot を飛ばして注意を出します。そのときは APP-UI-01 を手元で走らせます
 
 ### 1枚の画像で試す（`--image` と `--render`）
 
@@ -111,7 +127,7 @@ HsrLoreOverlay.exe --db tools\TestData\test-db.json --progress luofu-3 --image <
 
 ## 3. 項目の一覧
 
-区分: **自動**（道具で確かめる）／**ゲーム**（手動・ゲームの上で）／**手動**（手動・ゲームなし）／**公開後**（リポジトリと Releases を公開したあと、本番の URL で）。
+区分: **Actions**（GitHub Actions が走らせる）／**自動**（道具で確かめる）／**ゲーム**（手動・ゲームの上で）／**手動**（手動・ゲームなし）／**公開後**（リポジトリと Releases を公開したあと、本番の URL で）。
 
 「基準」は2章の「[合格の基準](#合格の基準)」の値です。
 
@@ -310,7 +326,7 @@ DialogShot の画像（2026-12-10 の時点）:
 |---|---|---|---|---|---|---|
 | APP-DST-01 | 自動 | zip の中身 | APP-BLD-02 | zip を開いて見る | 直下に `HsrLoreOverlay.exe`・`LICENSE.txt`・`THIRD-PARTY-NOTICES.txt` の3つ（フォルダーを挟まない）。大きさが基準の範囲 | `Expand-Archive` などで中身を見る |
 | APP-DST-02 | 自動 | exe の版 | 同上 | exe のプロパティの「詳細」を見る（`(Get-Item release\HsrLoreOverlay.exe).VersionInfo`） | ファイル・製品のバージョンが csproj の `Version`（コミットのハッシュは付かない）。設定画面の「アプリの版」、申請の「アプリと DB の版」も同じ | PowerShell、目で見る |
-| APP-DST-03 | 自動 | 同梱の用語DB | 用語DBの最新のリリース | `gh release download` で最新の `ja-v1.json` を取り、`src/HsrLoreOverlay/Data/ja.json` と SHA-256 を比べる | 同じ | `Get-FileHash` |
+| APP-DST-03 | 自動 | 同梱の用語DB | 用語DBの最新のリリース | `gh release download` で最新の `ja-v1.json` を取り、`src/HsrLoreOverlay/Data/ja.json` と SHA-256 を比べる。git が改行を CRLF にして取り出す設定（Windows の `core.autocrlf`）では、手元の `ja.json` の末尾の改行が CRLF になるので、改行を LF にそろえてから比べる（Actions の APP-CI-04 も同じ） | 同じ | `Get-FileHash` |
 | APP-DST-04 | 手動 | .NET のない PC での起動 | 開発に使っていない、.NET を入れていない PC | zip を「すべて展開」して exe をダブルクリック | 起動する（何もインストールしない） | 目で見る |
 | APP-DST-05 | 手動 | SmartScreen | 同上（インターネットから落とした zip） | 初めて起動する | 「Windows によって PC が保護されました」が出て、「詳細情報」→「実行」で起動する。README の「入れ方」と合う。スマート アプリ コントロールがオンの PC では止められる（README のとおり） | 目で見る |
 | APP-DST-06 | 手動 | 消し方 | 使ったあとの PC | README の「消し方」のとおり、終了して、展開したフォルダー・`%APPDATA%\HsrLoreOverlay`・`%LOCALAPPDATA%\HsrLoreOverlay` を消す | ほかに何も残らない。「Windows の起動時に開始する」をオンにしていたときは、オフにすると Run（`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`）の `HsrLoreOverlay` の値が消える（オンのまま手で消すときは、README の「消し方」の4）。スタートアップのフォルダーとほかのレジストリには何も書いていない。設定画面の「設定とデータを消す…」でもよい（APP-SET-10） | エクスプローラー、レジストリ エディター |
@@ -348,21 +364,52 @@ DialogShot の画像（2026-12-10 の時点）:
 | APP-USE-09 | ゲーム | ハイライトの濃さ | なし | ≡ →「ハイライトの濃さ」で控えめ・標準・強めを選ぶ。閉じてもう一度呼び出す | 塗りと枠の濃さが3段階で変わり、ゲームの文字が読める。開いている用語の枠（水色）は変わらない。次に呼び出したときも保たれる（`highlight_strength`） | 目で見る（`overlay-weak.png`、`overlay.png`、`overlay-strong.png`） |
 | APP-USE-10 | ゲーム | ハイライトを隠す | なし | Ctrl+H。ハイライトのあった所をドラッグで囲む。案内の帯を押す。≡ →「ハイライトを隠す（Ctrl+H）」 | ハイライトが消え、帯に「ハイライトを隠しています　Ctrl+H か、ここをクリックで戻す」。隠しているあいだは押しても解説は開かず、囲める。帯を押すか Ctrl+H で戻る。メニューの項目に、隠しているあいだ印が付く。閉じて呼び出し直すと見える | 目で見る（`overlay-hidden.png`） |
 
+### 3.21 GitHub Actions（CI）
+
+`.github/workflows/` のワークフローが走らせる項目です（2章の「GitHub Actions」）。
+
+| ID | 区分 | 対象の機能 | 前提 | 手順 | 期待結果 | 確かめ方 |
+|---|---|---|---|---|---|---|
+| APP-CI-01 | Actions | ビルド | main への Pull Request か push（リリースのタグでも） | `build.yml` の「ビルド」（`dotnet build src/HsrLoreOverlay -warnaserror`） | 警告0・エラー0（警告も失敗にする）。APP-BLD-01 に当たる | Actions のログ |
+| APP-CI-02 | Actions | 確認用の道具 | 同上 | SettingsCheck・DbUpdateCheck・AppUpdateCheck | 7件・31件・26件がすべて通る（終了コード 0）。APP-SET-07、APP-DBU-01、APP-UPD-01 に当たる | 同上 |
+| APP-CI-03 | Actions | 画面の描画と位置の確かめ | 同上。ランナーに Yu Gothic UI がある（ないと注意を出して飛ばす） | DialogShot をテスト用の用語DBと同梱の用語DBで | どちらも終了コード 0（描く途中の例外、「戻る:」の行、不具合の報告の欄、用語の索引の96通りの位置）。画像は残さないので、見た目（APP-UI-01）は手元で見る | 同上 |
+| APP-CI-04 | Actions | 同梱の用語DBが最新か | 同上 | 用語DBの最新のリリースの `ja-v1.json` を取り、`src/HsrLoreOverlay/Data/ja.json` と改行をそろえて SHA-256 を比べる | 同じ。違えば、Pull Request と main への push では注意（黄色。失敗にはしない）、正式版のタグでは失敗、試験版のタグでは注意。APP-DST-03 に当たる | 同上。注釈と、実行のまとめ（Summary） |
+| APP-CI-05 | Actions | タグと版 | 版のタグを push した | `release.yml` の「タグと版を確かめる」 | タグが `v1.2.3` か `v1.2.3-rc1` の形。csproj の `Version` がタグの版と同じ（試験版は `1.2.3-rc1` まで同じ）。タグのコミットが main に入っている。同じタグのリリース（下書きを含む）がない。どれかが違えば、何が違うかを出して止まる | 同上 |
+| APP-CI-06 | Actions | 配布物 | APP-CI-01〜05 が通った | `tools/publish.ps1` で一式を作り、zip と manifest を確かめる | zip の直下に3つだけ（APP-DST-01）。zip から取り出した exe の製品のバージョンがタグの版、ファイルのバージョンが数字の部分 + `.0`（APP-DST-02）。`app-manifest-v1.json` の版・zip の名前・大きさ・SHA-256 が zip と合う | 同上 |
+| APP-CI-07 | Actions | 下書きのリリース | APP-CI-06 が通った | 下書きのリリースを作る | Releases に下書き（試験版はプレリリースの下書き）ができ、zip と `app-manifest-v1.json` の2つが付いている。ノートは 1.0.0 と同じ形で、zip の大きさ・SHA-256・同梱の用語DBの版・段階と用語の数が埋まり、「変わったこと」は空。公開はされていない | Releases の下書き、`gh release view v<版>` |
+
 ## 4. リリースの前のチェックリスト
 
-公開の直前の main で作った exe と zip で行います。結果は5章のとおり記録します。
+結果は5章のとおり記録します。
 
-**自動**（メンテナが道具で。公開の直前のビルドで、まとめて）
+### リリースの手順
 
-- [ ] APP-BLD-01・02（ビルド、配布用の一式）
-- [ ] APP-OCR-01・02（render-check）
-- [ ] APP-UI-01・02（DialogShot の全画像を2つのDBで、段階の選択肢）
-- [ ] APP-IDLE-01・02・04（measure-idle。`--startup` も）
-- [ ] APP-SET-07（SettingsCheck 7件）
-- [ ] APP-DBU-01（DbUpdateCheck 31件）
-- [ ] APP-UPD-01（AppUpdateCheck 26件）
-- [ ] APP-REQ-09（URL の長さ）、APP-USE-05（不具合の報告の URL とフォームの欄）
-- [ ] APP-DST-01〜03（zip の中身、exe の版、同梱のDBが最新のリリースと同じ）
+1. **版を上げる Pull Request**: csproj の `Version` を上げ（試験版は `1.2.3-rc1` の形）、同梱の用語DBを最新のリリースにし、`docs/test-results/<版>.md` に下のチェックリストの結果を書く。Pull Request の Actions（APP-CI-01〜04）が緑で、APP-CI-04 に注意が出ていないこと。手元とゲームの項目は、このブランチを手元で `tools\publish.ps1` で作った exe で行ってよい
+2. **マージ**: main に入れる
+3. **タグの push**: main のマージのコミットに `v<版>` のタグを付けて push する（`git tag v1.2.3 <コミット>`、`git push origin v1.2.3`）。`release.yml` が動く
+4. **下書きの確認**: Actions の release が緑（APP-CI-05〜07）。Releases の下書きで、付いているのが zip と `app-manifest-v1.json` の2つで、ノートの大きさ・SHA-256 が zip と合うことを見る。下書きの zip を落として（`gh release download v1.2.3 --pattern *.zip`）、取り出した exe で measure-idle（APP-IDLE-01）と APP-DST-04・05 を行う。ノートの「変わったこと」を書く
+5. **公開**: 下書きの編集の画面で「Publish release」を押す（正式版は「Set as the latest release」にする。アプリの更新は最新のリリースだけを見る）
+6. **公開後の確認**: APP-DST-07、APP-UPD-07・08（下の「公開後」）
+
+途中で止まったときは、Actions のログと注釈で、何が違うかを見ます。直してから付け直すときは、下書きがあれば消し、タグを消して（`git push origin :refs/tags/v1.2.3` と `git tag -d v1.2.3`）、直したコミットに付け直します。公開したリリースのタグは動かしません（版を上げます）。
+
+### チェックリスト
+
+**Actions**（タグの push で `release.yml` が走らせる。手順の4で確かめる）
+
+- [ ] APP-CI-01（ビルド。APP-BLD-01）
+- [ ] APP-CI-02（SettingsCheck 7件・DbUpdateCheck 31件・AppUpdateCheck 26件。APP-SET-07、APP-DBU-01、APP-UPD-01）
+- [ ] APP-CI-03（DialogShot を2つのDBで。終了コード。APP-USE-05 の欄の確かめを含む）。飛ばされたときは、手元の APP-UI-01 で終了コードも見る
+- [ ] APP-CI-04（同梱のDBが最新のリリースと同じ。APP-DST-03）
+- [ ] APP-CI-05〜07（タグと版、zip の中身と exe の版（APP-DST-01・02）、manifest、下書きのリリース）
+
+**自動**（メンテナが手元で道具を走らせる）
+
+- [ ] APP-BLD-02（手元の `tools\publish.ps1`。手元とゲームの項目に使う exe を作る）
+- [ ] APP-OCR-01・02（render-check。スクリーンショットを使うので手元だけ）
+- [ ] APP-UI-01・02（DialogShot の全画像を2つのDBで目で見る、段階の選択肢）
+- [ ] APP-IDLE-01・02・04（measure-idle。`--startup` も。APP-IDLE-01 は下書きの zip の exe でも）
+- [ ] APP-REQ-09（URL の長さ）、APP-USE-05（不具合の報告の URL）
 - [ ] 用語DBの側の自動の項目（用語DBの `docs/test-plan.md`）
 
 **手動**（ゲームなし）
@@ -371,7 +418,7 @@ DialogShot の画像（2026-12-10 の時点）:
 - [ ] APP-REQ-08、APP-LOG-01
 - [ ] APP-UPD-02・05（一時フォルダーに写した exe で）
 - [ ] APP-DBU-06、APP-SET-10
-- [ ] APP-DST-04・05（ほかの PC で。公開の直前の zip で）
+- [ ] APP-DST-04・05（ほかの PC で。下書きのリリースの zip で）
 
 **ゲーム**（開拓者の PC で、ゲームの上で）
 
@@ -386,7 +433,7 @@ DialogShot の画像（2026-12-10 の時点）:
 **公開後**（本番の URL で。公開の日に）
 
 - [ ] APP-DBU-03・04
-- [ ] APP-UPD-07（1.0.0 の公開の日）。APP-UPD-08 は次の版を出したとき
+- [ ] APP-UPD-07（公開した版で）、APP-UPD-08（前の版から、公開した版に更新できる）
 - [ ] E2E-05
 - [ ] APP-DST-07
 

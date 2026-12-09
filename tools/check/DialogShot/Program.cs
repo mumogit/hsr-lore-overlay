@@ -13,6 +13,8 @@ if (args.Length != 2)
     return 2;
 }
 
+// 出力をファイルや CI のログに流したときも、日本語が化けないようにする（ほかの確認用の道具と同じ）
+Console.OutputEncoding = System.Text.Encoding.UTF8;
 Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
 // 例外が出たら、標準の例外のダイアログを（ユーザーの画面に）出さずに終わる
 Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

@@ -1,0 +1,131 @@
+# ビルドと自動の確かめ（docs/test-plan.md の APP-CI-01〜05）。
+# main への Pull Request と main への push のたびに、Windows でビルドし、確認用の道具（tools/check）を走らせる。
+# どれかが失敗すれば赤になる。同梱の用語DBが用語DBの最新のリリースと違うときは、注意（黄色）にとどめる
+# （用語DBは別に更新されるので、違うだけでは Pull Request を止めない）。
+# release.yml からも呼ばれる。そのときは db-must-match で、同梱の用語DBが違えば失敗にできる。
+# OCR（render-check）・待機中の軽さ（measure-idle）・ゲームの上での確認は、ここでは行わない（手元で行う）。
+name: build
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  # 試すための手動の実行（Actions の画面の「Run workflow」、または gh workflow run build.yml --ref <ブランチ>）
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      db-must-match:
+        description: 同梱の用語DBが用語DBの最新のリリースと違うとき、失敗にする
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# 同じ Pull Request に続けて push したら、前の実行は止める（main への push とリリースは止めない）
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  build:
+    name: ビルドと確認用の道具
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      # APP-DST-03。Windows のランナーは改行を CRLF にして取り出すので、改行をそろえてから比べる
+      # （用語DBの JSON は1行で、文字列の中に改行の文字はそのまま入らない）
+      - name: 同梱の用語DBが用語DBの最新のリリースと同じか（APP-CI-04）
+        env:
+          DB_MUST_MATCH: ${{ inputs.db-must-match }}
+        run: |
+          $level = if ($env:DB_MUST_MATCH -eq 'true') { 'error' } else { 'warning' }
+          $exitCode = if ($level -eq 'error') { 1 } else { 0 }
+          $url = 'https://github.com/mumogit/hsr-lore-overlay-db/releases/latest/download/ja-v1.json'
+          $bundled = 'src/HsrLoreOverlay/Data/ja.json'
+          $latest = Join-Path $env:RUNNER_TEMP 'latest-ja-v1.json'
+
+          function Get-Normalized([string]$path) {
+            [IO.File]::ReadAllText((Resolve-Path $path).Path, [Text.Encoding]::UTF8) -replace "`r`n", "`n"
+          }
+          function Get-Sha256([string]$text) {
+            $sha = [Security.Cryptography.SHA256]::Create()
+            -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($text)) | ForEach-Object { $_.ToString('x2') })
+          }
+          function Get-DbVersion([string]$text) {
+            if ($text -match '"db_version"\s*:\s*"([^"]+)"') { $Matches[1] } else { '不明' }
+          }
+
+          try {
+            Invoke-WebRequest -Uri $url -OutFile $latest -MaximumRetryCount 3 -RetryIntervalSec 5
+          } catch {
+            Write-Output "::$level title=同梱の用語DB::用語DBの最新のリリースを取れませんでした（$url）: $($_.Exception.Message)"
+            exit $exitCode
+          }
+
+          $bundledText = Get-Normalized $bundled
+          $latestText = Get-Normalized $latest
+          $bundledVersion = Get-DbVersion $bundledText
+          $latestVersion = Get-DbVersion $latestText
+          if ((Get-Sha256 $bundledText) -eq (Get-Sha256 $latestText)) {
+            Write-Output "同梱の用語DBは、用語DBの最新のリリースと同じです（db_version $bundledVersion）"
+            "同梱の用語DB: 最新のリリースと同じ（``$bundledVersion``）" >> $env:GITHUB_STEP_SUMMARY
+            exit 0
+          }
+          $message = "同梱の用語DB（db_version $bundledVersion）が、用語DBの最新のリリース（db_version $latestVersion）と違います。" +
+                     "最新の ja-v1.json を $bundled に写してください"
+          Write-Output "::$level title=同梱の用語DB::$message"
+          "同梱の用語DB: $message" >> $env:GITHUB_STEP_SUMMARY
+          exit $exitCode
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+
+      # APP-BLD-01 の基準は「警告0・エラー0」なので、警告も失敗にする（警告は注釈にも出る）
+      - name: ビルド（APP-CI-01）
+        run: dotnet build src/HsrLoreOverlay -warnaserror
+
+      - name: SettingsCheck（APP-CI-02）
+        run: dotnet run --project tools/check/SettingsCheck
+
+      - name: DbUpdateCheck（APP-CI-02）
+        run: dotnet run --project tools/check/DbUpdateCheck
+
+      - name: AppUpdateCheck（APP-CI-02）
+        run: dotnet run --project tools/check/AppUpdateCheck
+
+      # DialogShot は Yu Gothic UI（アプリの画面のフォント）で描く前提で位置を確かめる。
+      # ランナーにそのフォントがないと、文字の幅が変わって位置の確かめが当てにならないので、注意を出して飛ばす
+      - name: 画面のフォントがあるか
+        id: font
+        run: |
+          $fonts = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts').PSObject.Properties.Name
+          if (@($fonts | Where-Object { $_ -like '*Yu Gothic UI Regular*' }).Count -gt 0) {
+            "ok=true" >> $env:GITHUB_OUTPUT
+          } else {
+            Write-Output "::warning title=DialogShot を飛ばしました::ランナーに Yu Gothic UI がありません。画面の見た目（APP-UI-01）は手元で確かめてください"
+            "ok=false" >> $env:GITHUB_OUTPUT
+          }
+
+      # 画像は成果物にしない（見た目は手元で画像を見て確かめる）。ここでは描く途中の例外と位置の確かめを終了コードで見る
+      - name: DialogShot（テスト用の用語DB。APP-CI-03）
+        if: steps.font.outputs.ok == 'true'
+        timeout-minutes: 10
+        run: dotnet run --project tools/check/DialogShot -- tools/TestData/test-db.json "$env:RUNNER_TEMP\dialogshot-test"
+
+      - name: DialogShot（同梱の用語DB。APP-CI-03）
+        if: steps.font.outputs.ok == 'true'
+        timeout-minutes: 10
+        run: dotnet run --project tools/check/DialogShot -- src/HsrLoreOverlay/Data/ja.json "$env:RUNNER_TEMP\dialogshot-bundled"
