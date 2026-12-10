@@ -36,6 +36,7 @@ hsr-lore-overlay（アプリ）の動作を確かめる項目の一覧です。�
 | 申請（`Request/`、`Ui/RequestDialog.cs`） | APP-CI-03 | APP-UI-01（`request-*.png`）、APP-UI-02、APP-REQ（APP-REQ-09 は DialogShot の出力を見る）。フォームや欄を変えたら E2E |
 | 待機中に動くもの（常駐、スレッド、タイマー、起動の処理。`App/SingleInstance.cs` など） | APP-CI-01 | APP-IDLE-01〜03 |
 | 配布（`tools/publish.ps1`、csproj、`Properties/PublishProfiles/`） | APP-CI-01、APP-CI-02（APP-UPD-09）。`tools/publish.ps1` は、タグを付けたときの APP-CI-06 で初めて走る | APP-BLD-02、APP-DST-01〜03、APP-UPD-02（`app-manifest-v1.json` で入れ替えられるか）。発行の設定（`Properties/PublishProfiles/win-x64.pubxml`）を変えたら、`tools/check/AppSwapHarness/AppSwapHarness.csproj` の発行の設定も合わせて APP-UPD-09 |
+| アプリのアイコン（`Ui/AppIcon.cs`、`AppIcon.ico`、`tools/IconBuilder/`） | APP-CI-01・03 | APP-UI-03、APP-IDLE-01、APP-BLD-02。手動で APP-DST-08 |
 | 確認用の道具（`tools/check/`） | APP-CI-02・03（変えた道具が Actions でも通るか） | 変えた道具を手元で走らせる |
 | GitHub Actions（`.github/workflows/`） | `build.yml` を変えた Pull Request で APP-CI-01〜04 が動くか | `release.yml` を変えたら、次のタグで APP-CI-05〜07 を見る（4章の「リリースの手順」） |
 | 文書だけ | APP-CI-01〜04（通ればよい） | なし（README を変えたら、リンクが切れていないかを見る） |
@@ -155,6 +156,7 @@ HsrLoreOverlay.exe --db tools\TestData\test-db.json --progress luofu-3 --image <
 |---|---|---|---|---|---|---|
 | APP-UI-01 | 自動 | すべての画面 | なし | DialogShot を `tools/TestData/test-db.json` と `src/HsrLoreOverlay/Data/ja.json` の2つで走らせ、全画像を見る | 終了コード 0。どの画像も文字の見切れ・重なり・白地に赤い×（描く途中の例外）がない。画像の一覧は下 | 画像を目で見る |
 | APP-UI-02 | 自動 | 段階の選択肢の文 | 用語DBのリポジトリ | DialogShot を同梱のDB（`ja.json`）で走らせ、出た `stage-choices.txt` を、用語DBの `requests/stage-options.json` の選択肢と比べる | 一字も違わない（違うと、フォームの段階の欄が空で開く） | ファイルを比べる |
+| APP-UI-03 | 自動 | アプリのアイコン | なし | `dotnet run --project tools/IconBuilder -- <一時フォルダー>\AppIcon.ico --preview <一時フォルダー>` を走らせ、書き出した .ico を `src/HsrLoreOverlay/AppIcon.ico` と比べる。見本の `sizes-dark-light.png`（16・20・24・32・48 を暗い地と明るい地に）、`ico-frames.png`（.ico の各大きさ）、`tray-150.png`（表示倍率 150% の通知領域の大きさ）、`window-icon.png`（ダイアログのタスクバーのアイコン）を見る | .ico が `AppIcon.ico` と同じ（図柄を変えたのに作り直し忘れていない）。どの大きさでも、金の丸の中に2枚のページと真ん中のすき間が潰れずに見える。丸の外が透明 | `Get-FileHash`、画像を目で見る |
 
 DialogShot の画像（2026-12-10 の時点）:
 
@@ -332,6 +334,7 @@ DialogShot の画像（2026-12-10 の時点）:
 | APP-DST-05 | 手動 | SmartScreen | 同上（インターネットから落とした zip） | 初めて起動する | 「Windows によって PC が保護されました」が出て、「詳細情報」→「実行」で起動する。README の「入れ方」と合う。スマート アプリ コントロールがオンの PC では止められる（README のとおり） | 目で見る |
 | APP-DST-06 | 手動 | 消し方 | 使ったあとの PC | README の「消し方」のとおり、終了して、展開したフォルダー・`%APPDATA%\HsrLoreOverlay`・`%LOCALAPPDATA%\HsrLoreOverlay` を消す | ほかに何も残らない。「Windows の起動時に開始する」をオンにしていたときは、オフにすると Run（`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`）の `HsrLoreOverlay` の値が消える（オンのまま手で消すときは、README の「消し方」の4）。スタートアップのフォルダーとほかのレジストリには何も書いていない。設定画面の「設定とデータを消す…」でもよい（APP-SET-10） | エクスプローラー、レジストリ エディター |
 | APP-DST-07 | 公開後 | Releases から入れる | GitHub Releases に出したあと（正式版の前に、プレリリースの試験版（例: `v1.0.0-rc1` の `HsrLoreOverlay-1.0.0-rc1.zip`）で同じことを試せる） | Releases の zip を落として展開し、起動する。README とリリースノートのリンクを押す | 起動する。リンクが切れていない。リリースノートの SHA-256 が zip と合う | 目で見る、`Get-FileHash` |
+| APP-DST-08 | 手動 | exe・通知領域・タスクバーのアイコン | APP-BLD-02。アプリが起動していない | エクスプローラーで `release\` を開き、表示を「特大アイコン」と「詳細」にして exe を見る。exe を起動し、ネタバレの注意が出ているあいだにタスクバーのボタンと Alt+Tab を見る。常駐したら通知領域のアイコンを見る。Windows の表示倍率 100% と 150% で | どこも金の丸に開いた本。Windows や WinForms の既定のアイコン（灰色の四角）が出ない。同じ場所の古い exe のアイコンが残って見えるときは、エクスプローラーのアイコンのキャッシュのため（別のフォルダーに写すと新しいアイコンになる） | 目で見る |
 
 ### 3.19 アプリの更新（UPD）
 

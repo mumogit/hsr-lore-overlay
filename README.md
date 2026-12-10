@@ -224,6 +224,14 @@ release\HsrLoreOverlay.exe --db tools\TestData\test-db.json
 
 `tools/check` に、画面を邪魔せずに確かめる道具があります（OCR とハイライトの正解との比較、画面の見た目の画像、待機中のメモリと CPU、用語DBの自動更新、アプリの更新、起動時に開始する設定と設定とデータを消す）。使い方と合格の基準は [総合テスト項目書](docs/test-plan.md) の2章にあります。どの変更のあとに何を確かめるか、リリースの前に何を確かめるかも、総合テスト項目書にあります。
 
+### アイコン
+
+exe のアイコン（`src/HsrLoreOverlay/AppIcon.ico`）は、通知領域のアイコンと同じ描く処理（`src/HsrLoreOverlay/Ui/AppIcon.cs`）で、`tools/IconBuilder` が作ります。図柄を変えたら作り直してください。`--preview <フォルダー>` を付けると、各大きさを暗い地と明るい地に置いた見本の画像も書き出します。
+
+```
+dotnet run --project tools/IconBuilder -- src/HsrLoreOverlay/AppIcon.ico
+```
+
 ### 文書
 
 - 総合テスト項目書（確認の項目、起動オプション、合格の基準、リリースの前のチェックリスト、結果の記録）: [docs/test-plan.md](docs/test-plan.md)

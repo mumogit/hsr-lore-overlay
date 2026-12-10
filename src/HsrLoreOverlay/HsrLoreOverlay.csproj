@@ -34,6 +34,11 @@
     <!-- 画面キャプチャと座標計算を物理ピクセルで行う -->
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationVisualStyles>true</ApplicationVisualStyles>
+    <!--
+      exe のアイコン（エクスプローラーなどに出る）。通知領域のアイコンと同じ描く処理（Ui/AppIcon.cs）で、tools/IconBuilder が作る。
+      図柄を変えたら、tools/IconBuilder で作り直す（使い方は tools/IconBuilder/Program.cs の先頭）
+    -->
+    <ApplicationIcon>AppIcon.ico</ApplicationIcon>
     <!-- 軽さ優先: 待機中に余分なGCスレッドを持たない -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <SatelliteResourceLanguages>ja</SatelliteResourceLanguages>
@@ -52,6 +57,8 @@
     <InternalsVisibleTo Include="AppSwapHarness" />
     <!-- 確認用の道具（Windows の起動時に開始する設定、設定とデータを消す、増えた用語の数え方） -->
     <InternalsVisibleTo Include="SettingsCheck" />
+    <!-- exe のアイコン（AppIcon.ico）を、通知領域のアイコンと同じ描く処理で作る道具（tools/IconBuilder） -->
+    <InternalsVisibleTo Include="IconBuilder" />
   </ItemGroup>
 
   <ItemGroup>
