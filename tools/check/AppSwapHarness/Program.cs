@@ -28,7 +28,10 @@ internal static class Harness
         var source = args[2];
         if (args.Contains(HsrLoreOverlay.Program.AfterUpdateOption))
         {
-            File.WriteAllLines(Path.Combine(_work, "started.txt"), args);
+            // AppSwapCheck は started.txt ができたらすぐに読む。書いている途中で読まれないように、別の名前で書き終えてから名前を変える
+            var started = Path.Combine(_work, "started.txt");
+            File.WriteAllLines(started + ".tmp", args);
+            File.Move(started + ".tmp", started);
             return 0;
         }
 
