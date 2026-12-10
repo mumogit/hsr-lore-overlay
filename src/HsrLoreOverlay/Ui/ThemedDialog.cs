@@ -14,6 +14,7 @@ internal abstract class ThemedDialog : Form
 
     private readonly string _title;
     private Font? _titleFont, _bodyFont, _smallFont;
+    private readonly Icon? _icon = AppIcon.LoadWindowIcon();
 
     /// <summary>点線の区切りを引く高さ（LayoutContent で入れる）。</summary>
     protected List<int> Separators { get; } = [];
@@ -33,6 +34,8 @@ internal abstract class ThemedDialog : Form
         TopMost = true;
         KeyPreview = true;
         DoubleBuffered = true;
+        // タスクバーのボタンに、WinForms の既定のアイコンでなく、アプリのアイコンを出す
+        if (_icon is not null) Icon = _icon;
     }
 
     /// <summary>見出しの色（エラーのときは Theme.Warning にする）。</summary>
@@ -184,5 +187,6 @@ internal abstract class ThemedDialog : Form
             foreach (var f in new[] { _titleFont, _bodyFont, _smallFont }) f?.Dispose();
         }
         base.Dispose(disposing);
+        if (disposing) _icon?.Dispose(); // ウィンドウを閉じてから捨てる
     }
 }

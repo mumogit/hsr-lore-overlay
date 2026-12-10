@@ -47,4 +47,20 @@ internal static class NativeMethods
     /// <summary>スクロールバーなどを暗い配色にする（Windows 10 1809 以降）。</summary>
     [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
     public static extern int SetWindowTheme(IntPtr hWnd, string? subAppName, string? subIdList);
+
+    // exe に埋め込んだリソース（アイコン）を読む
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    public static extern IntPtr GetModuleHandle(string? moduleName);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    public static extern IntPtr FindResource(IntPtr module, IntPtr name, IntPtr type);
+
+    [DllImport("kernel32.dll")]
+    public static extern IntPtr LoadResource(IntPtr module, IntPtr resource);
+
+    [DllImport("kernel32.dll")]
+    public static extern IntPtr LockResource(IntPtr data);
+
+    [DllImport("kernel32.dll")]
+    public static extern int SizeofResource(IntPtr module, IntPtr resource);
 }

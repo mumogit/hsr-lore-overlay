@@ -1,4 +1,4 @@
-# ビルドと自動の確かめ（docs/test-plan.md の APP-CI-01〜05）。
+# ビルドと自動の確かめ（docs/test-plan.md の APP-CI-01〜04、APP-CI-08）。
 # main への Pull Request と main への push のたびに、Windows でビルドし、確認用の道具（tools/check）を走らせる。
 # どれかが失敗すれば赤になる。同梱の用語DBが用語DBの最新のリリースと違うときは、注意（黄色）にとどめる
 # （用語DBは別に更新されるので、違うだけでは Pull Request を止めない）。
@@ -96,6 +96,22 @@ jobs:
       # APP-BLD-01 の基準は「警告0・エラー0」なので、警告も失敗にする（警告は注釈にも出る）
       - name: ビルド（APP-CI-01）
         run: dotnet build src/HsrLoreOverlay -warnaserror
+
+      # 図柄（src/HsrLoreOverlay/Ui/AppIcon.cs、Ui/Theme.cs の色）を変えたのに、exe のアイコン（AppIcon.ico）を作り直し忘れていないか。
+      # バイトでは比べず、各大きさを今の描く処理で描いたものと画素で比べる
+      # （PNG の圧縮やアンチエイリアスの端の色が、Windows の版によって少し変わることがあるため。小さな差は許す）
+      - name: exe のアイコンが図柄と合うか（APP-CI-08）
+        run: |
+          dotnet build tools/IconBuilder -warnaserror
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet run --no-build --project tools/IconBuilder -- --check src/HsrLoreOverlay/AppIcon.ico
+          if ($LASTEXITCODE -ne 0) {
+            $message = 'src/HsrLoreOverlay/AppIcon.ico が、今の描く処理（src/HsrLoreOverlay/Ui/AppIcon.cs）の図柄と違います。' +
+                       '手元で dotnet run --project tools/IconBuilder -- src/HsrLoreOverlay/AppIcon.ico を走らせて作り直し、コミットしてください（README の「アイコン」）'
+            Write-Output "::error title=exe のアイコン::$message"
+            "exe のアイコン: $message" >> $env:GITHUB_STEP_SUMMARY
+            exit 1
+          }
 
       - name: SettingsCheck（APP-CI-02）
         run: dotnet run --project tools/check/SettingsCheck

@@ -1,5 +1,3 @@
-using System.Drawing.Drawing2D;
-using System.Drawing.Text;
 using System.Runtime;
 using HsrLoreOverlay.Db;
 using HsrLoreOverlay.Ocr;
@@ -66,7 +64,7 @@ internal sealed class TrayContext : ApplicationContext
         _dbSpecified = dbUpdateSource is null;
         _autoUpdateAtStartup = settings.AutoUpdateDb;
 
-        _icon = CreateIcon(SystemInformation.SmallIconSize.Width);
+        _icon = AppIcon.Create(SystemInformation.SmallIconSize.Width); // 画像ファイルを同梱しないよう、起動時に描く
         var menu = new ContextMenuStrip();
         _showItem = new ToolStripMenuItem("表示", null, async (_, _) =>
         {
@@ -459,32 +457,6 @@ internal sealed class TrayContext : ApplicationContext
     }
 
     private static void ShowError(string title, string message) => MessageDialog.Show(title, message, warning: true);
-
-    /// <summary>通知領域のアイコン（画像ファイルを同梱しないよう、起動時に描く）。</summary>
-    private static Icon CreateIcon(int size)
-    {
-        using var bmp = new Bitmap(size, size);
-        using (var g = Graphics.FromImage(bmp))
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-            using var back = new SolidBrush(Theme.Gold);
-            g.FillEllipse(back, 0, 0, size - 1, size - 1);
-            using var font = new Font(Theme.FontFamily, size * 0.62f, FontStyle.Bold, GraphicsUnit.Pixel);
-            using var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-            using var text = new SolidBrush(Theme.Back);
-            g.DrawString("用", font, text, new RectangleF(0, 0, size, size + size * 0.06f), format);
-        }
-        var handle = bmp.GetHicon();
-        try
-        {
-            return (Icon)Icon.FromHandle(handle).Clone();
-        }
-        finally
-        {
-            NativeMethods.DestroyIcon(handle);
-        }
-    }
 
     protected override void ExitThreadCore()
     {
