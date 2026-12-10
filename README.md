@@ -226,7 +226,7 @@ release\HsrLoreOverlay.exe --db tools\TestData\test-db.json
 
 ### アイコン
 
-exe のアイコン（`src/HsrLoreOverlay/AppIcon.ico`）は、通知領域のアイコンと同じ描く処理（`src/HsrLoreOverlay/Ui/AppIcon.cs`）で、`tools/IconBuilder` が作ります。図柄を変えたら作り直してください。`--preview <フォルダー>` を付けると、各大きさを暗い地と明るい地に置いた見本の画像も書き出します。
+exe のアイコン（`src/HsrLoreOverlay/AppIcon.ico`）は、通知領域のアイコンと同じ描く処理（`src/HsrLoreOverlay/Ui/AppIcon.cs`）で、`tools/IconBuilder` が作ります。図柄を変えたら作り直してください。`--preview <フォルダー>` を付けると、各大きさを暗い地と明るい地に置いた見本の画像も書き出します。作り直し忘れは GitHub Actions が見つけます（`--check` で、コミットした .ico を今の描く処理の図柄と画素で比べます）。
 
 ```
 dotnet run --project tools/IconBuilder -- src/HsrLoreOverlay/AppIcon.ico

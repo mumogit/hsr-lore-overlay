@@ -1,8 +1,11 @@
 // exe のアイコン（.ico）を、通知領域のアイコンと同じ描く処理（Ui/AppIcon.cs）で作る。
 // 使い方: dotnet run --project tools/IconBuilder -- <.ico の出力> [--preview <見本の出力フォルダー>]
+//         dotnet run --project tools/IconBuilder -- --check <.ico>
 // 例:     dotnet run --project tools/IconBuilder -- src/HsrLoreOverlay/AppIcon.ico --preview $env:TEMP\hsr-lore-icon
 // --preview では、小さい大きさを暗い地と明るい地に置いた画像、.ico から読み戻した各大きさ、
 // 表示倍率 150% の通知領域の大きさ（24 ピクセル）、ダイアログのタスクバーのアイコンを、拡大した見本と一緒に PNG に書き出す。
+// --check では、.ico を作り直さずに、今の描く処理で描いた各大きさと画素で比べる（図柄を変えたのに .ico を作り直し忘れていないか。
+// GitHub Actions の APP-CI-08）。大きさの並びが違うか、どこかの画素が許す差を超えたら、終了コード 1。
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using HsrLoreOverlay.Ui;
@@ -11,9 +14,12 @@ using HsrLoreOverlay.Ui;
 int[] sizes = [16, 20, 24, 32, 40, 48, 64, 256];
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
-if (args.Length is not (1 or 3) || (args.Length == 3 && args[1] != "--preview"))
+if (args is ["--check", var checkPath])
+    return Check(Path.GetFullPath(checkPath), sizes) ? 0 : 1;
+if (args.Length is not (1 or 3) || (args.Length == 3 && args[1] != "--preview") || args[0].StartsWith("--"))
 {
     Console.Error.WriteLine("使い方: IconBuilder <.ico の出力> [--preview <見本の出力フォルダー>]");
+    Console.Error.WriteLine("        IconBuilder --check <.ico>");
     return 2;
 }
 
@@ -30,6 +36,106 @@ if (args.Length == 3)
     Console.WriteLine($"見本: {dir}");
 }
 return 0;
+
+// .ico の各大きさを、今の描く処理で描いたものと画素で比べる。
+// バイトでは比べない（PNG の圧縮や、アンチエイリアスの端の色が、Windows の版によって少し変わることがあるため）。
+// 色は透明度を掛けた値で比べる（ほとんど透明な画素の色の違いは、見た目に出ないため）
+static bool Check(string path, int[] sizes)
+{
+    // 1つの画素の、チャンネルごと（青・緑・赤・透明度）に許す差（0〜255 の段階）。
+    // アンチエイリアスの端の小さな違いは許し、図柄・色・大きさを変えたときの違い（端で数十〜百数十段階、面全体で数段階以上）は見つける
+    const int Tolerance = 8;
+
+    if (!File.Exists(path))
+    {
+        Console.WriteLine($"{path} がありません");
+        return false;
+    }
+    var frames = ReadFrames(path);
+    var ok = true;
+    var actual = frames.Select(f => f.Size).ToArray();
+    if (!actual.SequenceEqual(sizes))
+    {
+        Console.WriteLine($"大きさの並びが違います: .ico は {string.Join("・", actual)}、作るのは {string.Join("・", sizes)}");
+        ok = false;
+    }
+    foreach (var (size, image) in frames)
+    {
+        using (image)
+        {
+            if (!sizes.Contains(size)) continue;
+            using var expected = AppIcon.Render(size);
+            var a = Pixels(image);
+            var b = Pixels(expected);
+            int max = 0, over = 0;
+            for (var i = 0; i < a.Length; i += 4)
+            {
+                var worst = 0;
+                for (var c = 0; c < 4; c++)
+                {
+                    // c = 3 は透明度そのもの、0〜2 は透明度を掛けた色
+                    var va = c == 3 ? a[i + 3] : a[i + c] * a[i + 3] / 255;
+                    var vb = c == 3 ? b[i + 3] : b[i + c] * b[i + 3] / 255;
+                    worst = Math.Max(worst, Math.Abs(va - vb));
+                }
+                max = Math.Max(max, worst);
+                if (worst > Tolerance) over++;
+            }
+            var pass = over == 0;
+            ok &= pass;
+            Console.WriteLine($"  {size,3}: {(pass ? "OK" : "NG")}（いちばん大きい差 {max} 段階、{Tolerance} 段階を超えた画素 {over} / {size * size}）");
+        }
+    }
+    Console.WriteLine(ok ? $"{path} は、今の描く処理と同じ図柄です"
+                         : $"{path} が、今の描く処理と違います。図柄を変えたら、作り直してコミットしてください: " +
+                           "dotnet run --project tools/IconBuilder -- src/HsrLoreOverlay/AppIcon.ico");
+    return ok;
+}
+
+// 画素を BGRA（透明度を掛けていない値）の並びで取り出す
+static byte[] Pixels(Bitmap bmp)
+{
+    var data = bmp.LockBits(new Rectangle(0, 0, bmp.Width, bmp.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+    var bytes = new byte[bmp.Width * bmp.Height * 4];
+    for (var y = 0; y < bmp.Height; y++)
+        System.Runtime.InteropServices.Marshal.Copy(data.Scan0 + y * data.Stride, bytes, y * bmp.Width * 4, bmp.Width * 4);
+    bmp.UnlockBits(data);
+    return bytes;
+}
+
+// .ico の各大きさを、書いた順に画像として読む（PNG はそのまま、BMP は 32 ビットの色の部分を読む。透明のマスクは使わない）
+static List<(int Size, Bitmap Image)> ReadFrames(string path)
+{
+    var ico = File.ReadAllBytes(path);
+    var frames = new List<(int, Bitmap)>();
+    for (var i = 0; i < BitConverter.ToUInt16(ico, 4); i++)
+    {
+        var entry = 6 + 16 * i;
+        var s = ico[entry] == 0 ? 256 : ico[entry];
+        var length = BitConverter.ToInt32(ico, entry + 8);
+        var offset = BitConverter.ToInt32(ico, entry + 12);
+        Bitmap bmp;
+        if (ico.AsSpan(offset, 4).SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47 }))
+        {
+            using var ms = new MemoryStream(ico, offset, length);
+            using var png = Image.FromStream(ms);
+            bmp = new Bitmap(png);
+        }
+        else
+        {
+            var header = BitConverter.ToInt32(ico, offset);
+            if (BitConverter.ToUInt16(ico, offset + 14) != 32)
+                throw new InvalidDataException($".ico の {s} が 32 ビットの BMP ではありません");
+            bmp = new Bitmap(s, s, PixelFormat.Format32bppArgb);
+            var data = bmp.LockBits(new Rectangle(0, 0, s, s), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+            for (var y = 0; y < s; y++) // 下の行から並んでいる
+                System.Runtime.InteropServices.Marshal.Copy(ico, offset + header + (s - 1 - y) * s * 4, data.Scan0 + y * data.Stride, s * 4);
+            bmp.UnlockBits(data);
+        }
+        frames.Add((s, bmp));
+    }
+    return frames;
+}
 
 // 256 は PNG、それより小さい大きさは、古い読み手でも読める 32 ビットの BMP（透明度つき）で入れる
 static void WriteIco(string path, int[] sizes)
@@ -110,30 +216,8 @@ static void WritePreviews(string dir, string icoPath)
     int[] small = [16, 20, 24, 32, 48];
     SaveSheet(Path.Combine(dir, "sizes-dark-light.png"), backs, small.Select(s => (s, AppIcon.Render(s))).ToList(), 8);
 
-    // 2. 書き出した .ico から各大きさを読み戻す（大きさが入っていて、透明が保たれているか）。
-    // System.Drawing の Icon は PNG で入れた大きさを選ばないので、PNG はそのまま画像として読む
-    var frames = new List<(int, Bitmap)>();
-    var ico = File.ReadAllBytes(icoPath);
-    for (var i = 0; i < BitConverter.ToUInt16(ico, 4); i++)
-    {
-        var entry = 6 + 16 * i;
-        var s = ico[entry] == 0 ? 256 : ico[entry];
-        var offset = BitConverter.ToInt32(ico, entry + 12);
-        Bitmap bmp;
-        if (ico.AsSpan(offset, 4).SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47 }))
-        {
-            using var ms = new MemoryStream(ico, offset, BitConverter.ToInt32(ico, entry + 8));
-            using var png = Image.FromStream(ms);
-            bmp = new Bitmap(png);
-        }
-        else
-        {
-            using var icon = new Icon(icoPath, s, s);
-            bmp = icon.ToBitmap();
-        }
-        if (bmp.Width != s) Console.WriteLine($"  .ico の {s} を読めない（{bmp.Width} を読んだ）");
-        frames.Add((s, bmp));
-    }
+    // 2. 書き出した .ico から各大きさを読み戻す（大きさが入っていて、透明が保たれているか）
+    var frames = ReadFrames(icoPath);
     SaveSheet(Path.Combine(dir, "ico-frames.png"), backs, frames, 2);
 
     // 3. 表示倍率 150% の通知領域の大きさ（24 ピクセル）。アプリと同じく、アイコンにしてから描く

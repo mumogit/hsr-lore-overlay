@@ -11,7 +11,7 @@ hsr-lore-overlay（アプリ）の動作を確かめる項目の一覧です。�
 ### いつ走らせるか
 
 - **リリースの前**: 4章のチェックリストをすべて。リリースの流れは4章の「[リリースの手順](#リリースの手順)」。
-- **Pull Request のたび**: GitHub Actions（`.github/workflows/build.yml`）が、ビルドと確認用の道具（APP-CI-01〜04）を自動で走らせます。手元で走らせるのは、下の表の「手元・ゲーム」の列です。
+- **Pull Request のたび**: GitHub Actions（`.github/workflows/build.yml`）が、ビルドと確認用の道具（APP-CI-01〜04・08）を自動で走らせます。手元で走らせるのは、下の表の「手元・ゲーム」の列です。
 - **機能を変えたあと**: 下の対応表で、変えた所に当たる項目を。迷ったら「自動」の項目はすべて走らせます（合わせて2〜3分）。
 - **同梱の用語DB（`src/HsrLoreOverlay/Data/ja.json`）を差し替えたあと**: APP-UI-02、APP-REQ-06。APP-DST-03 は Actions の APP-CI-04 が見ます。
 
@@ -36,10 +36,10 @@ hsr-lore-overlay（アプリ）の動作を確かめる項目の一覧です。�
 | 申請（`Request/`、`Ui/RequestDialog.cs`） | APP-CI-03 | APP-UI-01（`request-*.png`）、APP-UI-02、APP-REQ（APP-REQ-09 は DialogShot の出力を見る）。フォームや欄を変えたら E2E |
 | 待機中に動くもの（常駐、スレッド、タイマー、起動の処理。`App/SingleInstance.cs` など） | APP-CI-01 | APP-IDLE-01〜03 |
 | 配布（`tools/publish.ps1`、csproj、`Properties/PublishProfiles/`） | APP-CI-01、APP-CI-02（APP-UPD-09）。`tools/publish.ps1` は、タグを付けたときの APP-CI-06 で初めて走る | APP-BLD-02、APP-DST-01〜03、APP-UPD-02（`app-manifest-v1.json` で入れ替えられるか）。発行の設定（`Properties/PublishProfiles/win-x64.pubxml`）を変えたら、`tools/check/AppSwapHarness/AppSwapHarness.csproj` の発行の設定も合わせて APP-UPD-09 |
-| アプリのアイコン（`Ui/AppIcon.cs`、`AppIcon.ico`、`tools/IconBuilder/`） | APP-CI-01・03 | APP-UI-03、APP-IDLE-01、APP-BLD-02。手動で APP-DST-08 |
+| アプリのアイコン（`Ui/AppIcon.cs`、`AppIcon.ico`、`tools/IconBuilder/`、`Ui/Theme.cs` の色） | APP-CI-01・03・08（APP-CI-08 は .ico の作り直し忘れ） | APP-UI-03（見本の画像を見る）、APP-IDLE-01、APP-BLD-02。手動で APP-DST-08 |
 | 確認用の道具（`tools/check/`） | APP-CI-02・03（変えた道具が Actions でも通るか） | 変えた道具を手元で走らせる |
-| GitHub Actions（`.github/workflows/`） | `build.yml` を変えた Pull Request で APP-CI-01〜04 が動くか | `release.yml` を変えたら、次のタグで APP-CI-05〜07 を見る（4章の「リリースの手順」） |
-| 文書だけ | APP-CI-01〜04（通ればよい） | なし（README を変えたら、リンクが切れていないかを見る） |
+| GitHub Actions（`.github/workflows/`） | `build.yml` を変えた Pull Request で APP-CI-01〜04・08 が動くか | `release.yml` を変えたら、次のタグで APP-CI-05〜07 を見る（4章の「リリースの手順」） |
+| 文書だけ | APP-CI-01〜04・08（通ればよい） | なし（README を変えたら、リンクが切れていないかを見る） |
 
 ## 2. 環境と準備
 
@@ -70,7 +70,7 @@ hsr-lore-overlay（アプリ）の動作を確かめる項目の一覧です。�
 
 | ワークフロー | いつ動くか | すること |
 |---|---|---|
-| `build.yml` | main への Pull Request、main への push、手動（Actions の画面の「Run workflow」） | Windows のランナーで、同梱の用語DBを用語DBの最新のリリースと比べ（違えば注意。失敗にはしない）、ビルドし（警告も失敗）、SettingsCheck・DbUpdateCheck・AppUpdateCheck・AppSwapCheck・DialogShot（2つのDB。終了コードだけを見て、画像は残さない）を走らせる。AppSwapCheck は1ファイルの exe を発行するので、ランタイムのパッケージ（約 76 MB）を nuget.org から取る。APP-CI-01〜04 |
+| `build.yml` | main への Pull Request、main への push、手動（Actions の画面の「Run workflow」） | Windows のランナーで、同梱の用語DBを用語DBの最新のリリースと比べ（違えば注意。失敗にはしない）、ビルドし（警告も失敗）、SettingsCheck・DbUpdateCheck・AppUpdateCheck・AppSwapCheck・DialogShot（2つのDB。終了コードだけを見て、画像は残さない）を走らせ、exe のアイコン（`AppIcon.ico`）が今の描く処理の図柄と合うかを IconBuilder で確かめる。AppSwapCheck は1ファイルの exe を発行するので、ランタイムのパッケージ（約 76 MB）を nuget.org から取る。APP-CI-01〜04・08 |
 | `release.yml` | `v1.2.3`（正式版）か `v1.2.3-rc1`（試験版）の形のタグの push | タグと版を確かめ（APP-CI-05）、`build.yml` と同じ確かめを走らせ（正式版は同梱の用語DBが違えば失敗）、`tools/publish.ps1` で zip と `app-manifest-v1.json` を作って確かめ（APP-CI-06）、下書きのリリースを作る（APP-CI-07）。**公開はしない** |
 
 - 結果は Pull Request の Checks か、リポジトリの Actions のタブで見ます。失敗の理由は、ログと注釈（赤と黄色の印）に出ます
@@ -156,7 +156,7 @@ HsrLoreOverlay.exe --db tools\TestData\test-db.json --progress luofu-3 --image <
 |---|---|---|---|---|---|---|
 | APP-UI-01 | 自動 | すべての画面 | なし | DialogShot を `tools/TestData/test-db.json` と `src/HsrLoreOverlay/Data/ja.json` の2つで走らせ、全画像を見る | 終了コード 0。どの画像も文字の見切れ・重なり・白地に赤い×（描く途中の例外）がない。画像の一覧は下 | 画像を目で見る |
 | APP-UI-02 | 自動 | 段階の選択肢の文 | 用語DBのリポジトリ | DialogShot を同梱のDB（`ja.json`）で走らせ、出た `stage-choices.txt` を、用語DBの `requests/stage-options.json` の選択肢と比べる | 一字も違わない（違うと、フォームの段階の欄が空で開く） | ファイルを比べる |
-| APP-UI-03 | 自動 | アプリのアイコン | なし | `dotnet run --project tools/IconBuilder -- <一時フォルダー>\AppIcon.ico --preview <一時フォルダー>` を走らせ、書き出した .ico を `src/HsrLoreOverlay/AppIcon.ico` と比べる。見本の `sizes-dark-light.png`（16・20・24・32・48 を暗い地と明るい地に）、`ico-frames.png`（.ico の各大きさ）、`tray-150.png`（表示倍率 150% の通知領域の大きさ）、`window-icon.png`（ダイアログのタスクバーのアイコン）を見る | .ico が `AppIcon.ico` と同じ（図柄を変えたのに作り直し忘れていない）。どの大きさでも、金の丸の中に2枚のページと真ん中のすき間が潰れずに見える。丸の外が透明 | `Get-FileHash`、画像を目で見る |
+| APP-UI-03 | 自動 | アプリのアイコン | なし | `dotnet run --project tools/IconBuilder -- --check src/HsrLoreOverlay/AppIcon.ico` で、.ico を今の描く処理で描いた各大きさと画素で比べる（Actions では APP-CI-08）。`dotnet run --project tools/IconBuilder -- <一時フォルダー>\AppIcon.ico --preview <一時フォルダー>` で見本を書き出し、見本の `sizes-dark-light.png`（16・20・24・32・48 を暗い地と明るい地に）、`ico-frames.png`（.ico の各大きさ）、`tray-150.png`（表示倍率 150% の通知領域の大きさ）、`window-icon.png`（ダイアログのタスクバーのアイコン）を見る | `--check` が「同じ図柄です」で終了コード 0（図柄を変えたのに作り直し忘れていない）。どの大きさでも、金の丸の中に2枚のページと真ん中のすき間が潰れずに見える。丸の外が透明 | `--check` の出力、画像を目で見る |
 
 DialogShot の画像（2026-12-10 の時点）:
 
@@ -384,8 +384,9 @@ DialogShot の画像（2026-12-10 の時点）:
 | APP-CI-03 | Actions | 画面の描画と位置の確かめ | 同上。ランナーに Yu Gothic UI がある（ないと注意を出して飛ばす） | DialogShot をテスト用の用語DBと同梱の用語DBで | どちらも終了コード 0（描く途中の例外、「戻る:」の行、不具合の報告の欄、用語の索引の96通りの位置）。画像は残さないので、見た目（APP-UI-01）は手元で見る | 同上 |
 | APP-CI-04 | Actions | 同梱の用語DBが最新か | 同上 | 用語DBの最新のリリースの `ja-v1.json` を取り、`src/HsrLoreOverlay/Data/ja.json` と改行をそろえて SHA-256 を比べる | 同じ。違えば、Pull Request と main への push では注意（黄色。失敗にはしない）、正式版のタグでは失敗、試験版のタグでは注意。APP-DST-03 に当たる | 同上。注釈と、実行のまとめ（Summary） |
 | APP-CI-05 | Actions | タグと版 | 版のタグを push した | `release.yml` の「タグと版を確かめる」 | タグが `v1.2.3` か `v1.2.3-rc1` の形。csproj の `Version` がタグの版と同じ（試験版は `1.2.3-rc1` まで同じ）。タグのコミットが main に入っている。同じタグのリリース（下書きを含む）がない。どれかが違えば、何が違うかを出して止まる | 同上 |
-| APP-CI-06 | Actions | 配布物 | APP-CI-01〜05 が通った | `tools/publish.ps1` で一式を作り、zip と manifest を確かめる | zip の直下に3つだけ（APP-DST-01）。zip から取り出した exe の製品のバージョンがタグの版、ファイルのバージョンが数字の部分 + `.0`（APP-DST-02）。`app-manifest-v1.json` の版・zip の名前・大きさ・SHA-256 が zip と合う | 同上 |
+| APP-CI-06 | Actions | 配布物 | APP-CI-01〜05・08 が通った | `tools/publish.ps1` で一式を作り、zip と manifest を確かめる | zip の直下に3つだけ（APP-DST-01）。zip から取り出した exe の製品のバージョンがタグの版、ファイルのバージョンが数字の部分 + `.0`（APP-DST-02）。`app-manifest-v1.json` の版・zip の名前・大きさ・SHA-256 が zip と合う | 同上 |
 | APP-CI-07 | Actions | 下書きのリリース | APP-CI-06 が通った | 下書きのリリースを作る | Releases に下書き（試験版はプレリリースの下書き）ができ、zip と `app-manifest-v1.json` の2つが付いている。ノートは 1.0.0 と同じ形で、zip の大きさ・SHA-256・同梱の用語DBの版・段階と用語の数が埋まり、「変わったこと」は空。公開はされていない | Releases の下書き、`gh release view v<版>` |
+| APP-CI-08 | Actions | exe のアイコンの作り直し忘れ | main への Pull Request か push（リリースのタグでも） | `build.yml` の「exe のアイコンが図柄と合うか」（`dotnet build tools/IconBuilder -warnaserror` のあと、`dotnet run --project tools/IconBuilder -- --check src/HsrLoreOverlay/AppIcon.ico`） | .ico の大きさの並び（16・20・24・32・40・48・64・256）が作るものと同じで、どの大きさも、今の描く処理（`Ui/AppIcon.cs`、`Ui/Theme.cs` の色）で描いたものとの差が、どの画素のどのチャンネルでも 8 段階以内（色は透明度を掛けた値で比べる）。バイトでは比べない（PNG の圧縮やアンチエイリアスの端の色が、Windows の版によって少し変わることがあるため）。違えば、作り直しのコマンド（README の「アイコン」）を注釈と実行のまとめに出して失敗する。8 段階以内の色の変更は見つけないので、色だけを少し変えたときも、手元で作り直す。APP-UI-03 の .ico の比べに当たる | Actions のログ、注釈と、実行のまとめ（Summary） |
 
 ## 4. リリースの前のチェックリスト
 
@@ -393,7 +394,7 @@ DialogShot の画像（2026-12-10 の時点）:
 
 ### リリースの手順
 
-1. **版を上げる Pull Request**: csproj の `Version` を上げ（試験版は `1.2.3-rc1` の形）、同梱の用語DBを最新のリリースにし、`docs/test-results/<版>.md` に下のチェックリストの結果を書く。Pull Request の Actions（APP-CI-01〜04）が緑で、APP-CI-04 に注意が出ていないこと。手元とゲームの項目は、このブランチを手元で `tools\publish.ps1` で作った exe で行ってよい
+1. **版を上げる Pull Request**: csproj の `Version` を上げ（試験版は `1.2.3-rc1` の形）、同梱の用語DBを最新のリリースにし、`docs/test-results/<版>.md` に下のチェックリストの結果を書く。Pull Request の Actions（APP-CI-01〜04・08）が緑で、APP-CI-04 に注意が出ていないこと。手元とゲームの項目は、このブランチを手元で `tools\publish.ps1` で作った exe で行ってよい
 2. **マージ**: main に入れる
 3. **タグの push**: main のマージのコミットに `v<版>` のタグを付けて push する（`git tag v1.2.3 <コミット>`、`git push origin v1.2.3`）。`release.yml` が動く
 4. **下書きの確認**: Actions の release が緑（APP-CI-05〜07）。Releases の下書きで、付いているのが zip と `app-manifest-v1.json` の2つで、ノートの大きさ・SHA-256 が zip と合うことを見る。下書きの zip を落として（`gh release download v1.2.3 --pattern *.zip`）、取り出した exe で measure-idle（APP-IDLE-01）と APP-DST-04・05 を行う。前の公開版の exe から、下書きの zip と `app-manifest-v1.json` へ `--app-update-url` で更新できることを確かめる（APP-UPD-10）。ノートの「変わったこと」を書く
@@ -410,6 +411,7 @@ DialogShot の画像（2026-12-10 の時点）:
 - [ ] APP-CI-02（SettingsCheck 7件・DbUpdateCheck 31件・AppUpdateCheck 29件・AppSwapCheck 3件。APP-SET-07、APP-DBU-01、APP-UPD-01・09）
 - [ ] APP-CI-03（DialogShot を2つのDBで。終了コード。APP-USE-05 の欄の確かめを含む）。飛ばされたときは、手元の APP-UI-01 で終了コードも見る
 - [ ] APP-CI-04（同梱のDBが最新のリリースと同じ。APP-DST-03）
+- [ ] APP-CI-08（exe のアイコンが今の図柄と合う。APP-UI-03 の .ico の比べ）
 - [ ] APP-CI-05〜07（タグと版、zip の中身と exe の版（APP-DST-01・02）、manifest、下書きのリリース）
 
 **自動**（メンテナが手元で道具を走らせる）
