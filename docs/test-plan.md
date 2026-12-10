@@ -122,7 +122,7 @@ HsrLoreOverlay.exe --db tools\TestData\test-db.json --progress luofu-3 --image <
 | 用語の検出（4Kのスクリーンショット11枚、テスト用DB、進行度 luofu-3） | 51/54。正解にない検出は0件。取りこぼしは 嵐、シペ、「死」（2026-12-07） | `tools\check\render-check.ps1` |
 | 読み取り時間 | 1枚 84〜154 ms（Debugビルド。OCRエンジンの初回作成を含む）（2026-12-07） | 同上 |
 | 待機中の軽さ（配布用の exe） | 起動時のネタバレの注意を閉じ、起動の5秒後に用語DBの自動更新を確かめたあと: ワーキングセット 67.9〜68.4 MB、プライベートメモリ 16.1〜16.6 MB、CPU 0 ms/5秒。起動 161〜233 ms（注意が出るまで 261〜456 ms）（2026-12-07。注意を出すと Windows の文字入力の部品が読み込まれて約 +6 MB / +1.5〜2 MB 増える。初めてオーバーレイを開くまでの値で、この増え方は許容している）。注意の前の基準は 61.5 MB / 14.5 MB、自動更新をオフ（または `--db`）にすると 53.9 MB / 12.5 MB。`--startup` で起動すると注意を出さないので、ワーキングセット約 60 MB / プライベート約 15 MB（2026-12-09）。**測る前に `%APPDATA%\HsrLoreOverlay\settings.json` を退けておき、終わったら比べて戻す**（測っているあいだに Alt+D が押されると、設定が書き換わることがある） | `tools\check\measure-idle.ps1` |
-| 確認の道具 | DbUpdateCheck 31件、AppUpdateCheck 26件、SettingsCheck 7件がすべて通る（2026-12-09） | test-plan.md の2章 |
+| 確認の道具 | DbUpdateCheck 31件、AppUpdateCheck 29件、AppSwapCheck 3件、SettingsCheck 7件がすべて通る（2026-12-10） | test-plan.md の2章 |
 | 配布サイズ | exe 103.2 MB、zip `HsrLoreOverlay-1.0.0.zip` 41.8 MB（2026-12-09、アプリの PR #42）。zip には exe・`LICENSE.txt`（1 KB）・`THIRD-PARTY-NOTICES.txt`（79 KB）の3つを直下に入れる。版は csproj の `Version`。SHA-256 はビルドのたびに変わる | `tools\publish.ps1`（`release\` に一式と zip を作り、zip の大きさと SHA-256 を出す） |
 | 画面の見た目 | 設定画面（詰めた並べ方と `settings-full.png`）・進行度・確認・エラー・通知・解説パネル・申請の画面・使い方・用語の索引が崩れていない。設定画面の高さは論理 554px（詰めた並べ方）と 820px（ふだん）。用語の索引の切り替えと案内の帯が、解像度3つ × Windows の表示倍率 × 表示の大きさの96通りで隠れない（NG なら終了コード 1）。不具合の報告の URL の欄が `bug.yml` にある。描画の例外で終了コードが0でなくなる（2026-12-09） | `tools\check\DialogShot`（画像を見て確かめる。同梱のDBとテスト用DBの2つで走らせる） |
 
