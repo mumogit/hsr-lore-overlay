@@ -52,6 +52,7 @@ Case("差し替えて新しい版を起動し、閉じて終わる（前の版�
     Expect(!report.ContainsKey("timeout"), $"止まった: {report.GetValueOrDefault("timeout")}");
     Expect(report.GetValueOrDefault("result") == "OK", $"ダイアログの結果が {report.GetValueOrDefault("result")}（OK のはず）");
     Expect(exit == 0, $"前の版の終了コードが {exit}");
+    // 新しい版は前の版が終わったあとも動いている。started.txt は書き終えてから名前を付けるので、できていれば読んでよい
     var started = Path.Combine(work, "started.txt");
     Expect(WaitFor(() => File.Exists(started), TimeSpan.FromSeconds(15)), "新しい版が起動していない");
     var startedArgs = File.ReadAllLines(started);
